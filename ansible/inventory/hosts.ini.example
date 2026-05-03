@@ -1,0 +1,11 @@
+[adguard]
+lab-adguard ansible_host=198.51.100.13 ansible_user=root
+
+[edge]
+lab-edge ansible_host=198.51.100.14 ansible_user=root
+
+# [docker]
+# lab-docker ansible_host=198.51.100.15 ansible_user=primary
+
+[media]
+lab-jellyfin ansible_host=198.51.100.16 ansible_user=root
