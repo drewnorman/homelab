@@ -6,5 +6,9 @@ terraform {
       source  = "bpg/proxmox"
       version = "~> 0.100"
     }
+    porkbun = {
+      source  = "kyswtn/porkbun"
+      version = "~> 0.1.3"
+    }
   }
 }
