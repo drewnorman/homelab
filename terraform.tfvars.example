@@ -22,6 +22,7 @@ service_ips = {
   edge_lxc       = "192.0.2.21"
   docker_host_vm = "192.0.2.25"
   jellyfin_lxc   = "192.0.2.26"
+  arr_lxc        = "192.0.2.27"
   nix_host_lxc   = "192.0.2.29"
 }
 
