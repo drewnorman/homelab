@@ -78,6 +78,16 @@ For local-only HTTPS:
 - only hosts explicitly listed in the Caddy config are proxied
 - nothing needs to be exposed on your router
 
+Friendly service names are preferred for day-to-day use:
+
+- `watch.lab.example.org` for Jellyfin
+- `movies.lab.example.org` for Radarr
+- `tv.lab.example.org` for Sonarr
+- `search.lab.example.org` or `indexers.lab.example.org` for Prowlarr
+- `downloads.lab.example.org` or `torrents.lab.example.org` for qBittorrent
+
+The app-native names such as `jellyfin.lab.example.org`, `radarr.lab.example.org`, `sonarr.lab.example.org`, `prowlarr.lab.example.org`, and `qbittorrent.lab.example.org` remain valid aliases.
+
 The wildcard certificate is issued with DNS-01 validation through Cloudflare using `lego`. DNS-01 proves ownership by creating temporary `_acme-challenge.lab.example.org` TXT records, so ports 80 and 443 do not need to be exposed publicly.
 
 ### Browser-Trusted HTTPS
@@ -129,7 +139,7 @@ After the first run:
 2. Configure split DNS in Tailscale so `lab.example.org` uses AdGuard at `192.0.2.20`.
 3. Disable key expiry for the `lab-edge` machine in Tailscale.
 
-Once approved, remote clients connected to your tailnet should resolve `jellyfin.lab.example.org`, `adguard.lab.example.org`, and other configured lab hosts through AdGuard, then reach Caddy on `lab-edge` over the Tailscale route.
+Once approved, remote clients connected to your tailnet should resolve `jellyfin.lab.example.org`, `movies.lab.example.org`, `downloads.lab.example.org`, and other configured lab hosts through AdGuard, then reach Caddy on `lab-edge` over the Tailscale route.
 
 ### qBittorrent over Proton VPN
 
@@ -151,7 +161,7 @@ Remote access still flows through Tailscale on `lab-edge`:
 remote client -> Tailscale -> lab-edge Caddy -> lab-qbittorrent-vpn:8080
 ```
 
-Do not install Tailscale on `lab-qbittorrent-vpn` unless you want direct tailnet access to that host. The default design keeps one Tailscale ingress point and uses Caddy for `qbittorrent.lab.example.org`.
+Do not install Tailscale on `lab-qbittorrent-vpn` unless you want direct tailnet access to that host. The default design keeps one Tailscale ingress point and uses Caddy for `downloads.lab.example.org`.
 
 ### Nix Host
 
