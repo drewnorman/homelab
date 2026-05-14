@@ -23,6 +23,7 @@ service_ips = {
   docker_host_vm = "192.0.2.25"
   jellyfin_lxc   = "192.0.2.26"
   arr_lxc        = "192.0.2.27"
+  qbittorrent_vpn_lxc = "192.0.2.28"
   nix_host_lxc   = "192.0.2.29"
 }
 
@@ -49,6 +50,7 @@ jellyfin_media_bind_mount_host_path = "/mnt/media"
 
 # For hardlinks to work, downloads and media must be on the same host filesystem.
 enable_arr_stack = false
+enable_qbittorrent_vpn = false
 # arr_media_bind_mount_host_path = "/mnt/media"
 
 # Enable after example.org is using Cloudflare DNS and an API token is available.

@@ -13,5 +13,8 @@ lab-nix ansible_host=nix.lab.example.org ansible_user=primary
 # [arr]
 # lab-arr ansible_host=192.0.2.27 ansible_user=root
 
+# [qbittorrent_vpn]
+# lab-qbittorrent-vpn ansible_host=192.0.2.28 ansible_user=root
+
 [media]
 lab-jellyfin ansible_host=192.0.2.26 ansible_user=root
