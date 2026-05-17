@@ -243,6 +243,7 @@ variable "service_ips" {
   type = object({
     adguard_lxc         = string
     edge_lxc            = string
+    homepage_lxc        = string
     docker_host_vm      = string
     jellyfin_lxc        = string
     arr_lxc             = string
@@ -252,6 +253,7 @@ variable "service_ips" {
   default = {
     adguard_lxc         = "192.0.2.20"
     edge_lxc            = "192.0.2.21"
+    homepage_lxc        = "192.0.2.22"
     docker_host_vm      = "192.0.2.25"
     jellyfin_lxc        = "192.0.2.26"
     arr_lxc             = "192.0.2.27"
