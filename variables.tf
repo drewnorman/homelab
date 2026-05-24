@@ -226,6 +226,8 @@ variable "service_ips" {
     adguard_lxc         = string
     edge_lxc            = string
     homepage_lxc        = string
+    authelia_lxc        = string
+    lldap_lxc           = string
     jellyfin_lxc        = string
     arr_lxc             = string
     qbittorrent_vpn_lxc = string
@@ -235,6 +237,8 @@ variable "service_ips" {
     adguard_lxc         = "192.0.2.20"
     edge_lxc            = "192.0.2.21"
     homepage_lxc        = "192.0.2.22"
+    authelia_lxc        = "192.0.2.23"
+    lldap_lxc           = "192.0.2.24"
     jellyfin_lxc        = "192.0.2.26"
     arr_lxc             = "192.0.2.27"
     qbittorrent_vpn_lxc = "192.0.2.28"
