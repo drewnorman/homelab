@@ -122,24 +122,24 @@ variable "lxc_template_download_timeout_seconds" {
 variable "service_ips" {
   description = "Static IP addresses for each NixOS LXC container."
   type = object({
-    adguard_lxc         = string
-    edge_lxc            = string
-    homepage_lxc        = string
-    authelia_lxc        = string
-    lldap_lxc           = string
-    jellyfin_lxc        = string
-    arr_lxc             = string
-    qbittorrent_vpn_lxc = string
+    adguard_lxc      = string
+    edge_lxc         = string
+    homepage_lxc     = string
+    authelia_lxc     = string
+    lldap_lxc        = string
+    jellyfin_lxc     = string
+    arr_lxc          = string
+    qbittorrent_lxc  = string
   })
   default = {
-    adguard_lxc         = "192.0.2.20"
-    edge_lxc            = "192.0.2.21"
-    homepage_lxc        = "192.0.2.22"
-    authelia_lxc        = "192.0.2.23"
-    lldap_lxc           = "192.0.2.24"
-    jellyfin_lxc        = "192.0.2.26"
-    arr_lxc             = "192.0.2.27"
-    qbittorrent_vpn_lxc = "192.0.2.28"
+    adguard_lxc      = "192.0.2.20"
+    edge_lxc         = "192.0.2.21"
+    homepage_lxc     = "192.0.2.22"
+    authelia_lxc     = "192.0.2.23"
+    lldap_lxc        = "192.0.2.24"
+    jellyfin_lxc     = "192.0.2.26"
+    arr_lxc          = "192.0.2.27"
+    qbittorrent_lxc  = "192.0.2.28"
   }
 }
 
@@ -153,8 +153,8 @@ variable "enable_arr_stack" {
   default     = false
 }
 
-variable "enable_qbittorrent_vpn" {
-  description = "Create the qBittorrent LXC with Proton VPN WireGuard routing."
+variable "enable_qbittorrent" {
+  description = "Create the qBittorrent download client LXC."
   type        = bool
   default     = false
 }
@@ -177,6 +177,12 @@ variable "jellyfin_media_bind_mount_host_path" {
 
 variable "arr_downloads_bind_mount_host_path" {
   description = "Optional Proxmox host path bind-mounted into the arr container at /srv/downloads."
+  type        = string
+  default     = null
+}
+
+variable "qbittorrent_downloads_bind_mount_host_path" {
+  description = "Optional Proxmox host path bind-mounted into the qBittorrent container at /srv/downloads. Should match arr_downloads_bind_mount_host_path so arr can import completed downloads."
   type        = string
   default     = null
 }
