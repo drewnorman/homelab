@@ -122,24 +122,48 @@ variable "lxc_template_download_timeout_seconds" {
 variable "service_ips" {
   description = "Static IP addresses for each NixOS LXC container."
   type = object({
-    adguard_lxc      = string
-    edge_lxc         = string
-    homepage_lxc     = string
-    authelia_lxc     = string
-    lldap_lxc        = string
-    jellyfin_lxc     = string
-    arr_lxc          = string
-    qbittorrent_lxc  = string
+    adguard_lxc     = string
+    edge_lxc        = string
+    homepage_lxc    = string
+    authelia_lxc    = string
+    lldap_lxc       = string
+    jellyfin_lxc    = string
+    arr_lxc         = string
+    qbittorrent_lxc = string
   })
   default = {
-    adguard_lxc      = "192.0.2.20"
-    edge_lxc         = "192.0.2.21"
-    homepage_lxc     = "192.0.2.22"
-    authelia_lxc     = "192.0.2.23"
-    lldap_lxc        = "192.0.2.24"
-    jellyfin_lxc     = "192.0.2.26"
-    arr_lxc          = "192.0.2.27"
-    qbittorrent_lxc  = "192.0.2.28"
+    adguard_lxc     = "192.0.2.20"
+    edge_lxc        = "192.0.2.21"
+    homepage_lxc    = "192.0.2.22"
+    authelia_lxc    = "192.0.2.23"
+    lldap_lxc       = "192.0.2.24"
+    jellyfin_lxc    = "192.0.2.26"
+    arr_lxc         = "192.0.2.27"
+    qbittorrent_lxc = "192.0.2.28"
+  }
+}
+
+variable "service_vmids" {
+  description = "Stable Proxmox VMIDs for each NixOS LXC container."
+  type = object({
+    adguard_lxc     = number
+    edge_lxc        = number
+    homepage_lxc    = number
+    authelia_lxc    = number
+    lldap_lxc       = number
+    jellyfin_lxc    = number
+    arr_lxc         = number
+    qbittorrent_lxc = number
+  })
+  default = {
+    lldap_lxc       = 100
+    jellyfin_lxc    = 101
+    adguard_lxc     = 102
+    edge_lxc        = 103
+    arr_lxc         = 104
+    homepage_lxc    = 105
+    authelia_lxc    = 106
+    qbittorrent_lxc = 107
   }
 }
 
