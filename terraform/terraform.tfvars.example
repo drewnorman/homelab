@@ -12,7 +12,7 @@ lxc_storage = "local-lvm"
 service_ips = {
   adguard_lxc     = "192.0.2.20"
   edge_lxc        = "192.0.2.21"
-  homepage_lxc    = "192.0.2.22"
+  monitoring_lxc  = "192.0.2.22"
   authelia_lxc    = "192.0.2.23"
   lldap_lxc       = "192.0.2.24"
   jellyfin_lxc    = "192.0.2.26"
@@ -26,7 +26,7 @@ service_vmids = {
   adguard_lxc     = 102
   edge_lxc        = 103
   arr_lxc         = 104
-  homepage_lxc    = 105
+  monitoring_lxc  = 105
   authelia_lxc    = 106
   qbittorrent_lxc = 107
 }

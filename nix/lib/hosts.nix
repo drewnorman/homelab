@@ -8,8 +8,8 @@
     hostname = "lab-edge";
     ip       = "192.0.2.21";
   };
-  homepage = {
-    hostname = "lab-homepage";
+  monitoring = {
+    hostname = "lab-monitoring";
     ip       = "192.0.2.22";
   };
   authelia = {
