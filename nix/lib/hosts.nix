@@ -2,7 +2,7 @@
 {
   core = {
     hostname         = "lab-core";
-    ip               = "192.0.2.25";
+    ip               = "192.0.2.20";
     networkInterface = "ens18";
     bootDevice       = "/dev/vda";
     rootDevice       = "/dev/disk/by-label/nixos";
