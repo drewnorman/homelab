@@ -4,7 +4,7 @@
     hostname         = "lab-core";
     ip               = "192.0.2.25";
     networkInterface = "ens18";
-    bootDevice       = "/dev/sda";
+    bootDevice       = "/dev/vda";
     rootDevice       = "/dev/disk/by-label/nixos";
     rootFsType       = "ext4";
   };
