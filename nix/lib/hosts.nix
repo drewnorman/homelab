@@ -1,5 +1,9 @@
 # Central host registry. IPs must match terraform/variables.tf service_ips defaults.
 {
+  core = {
+    hostname = "lab-core";
+    ip       = "192.0.2.25";
+  };
   adguard = {
     hostname = "lab-adguard";
     ip       = "192.0.2.20";
