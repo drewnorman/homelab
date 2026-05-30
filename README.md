@@ -135,9 +135,9 @@ Friendly service names are preferred for day-to-day use:
 - `watch.lab.example.org` for Jellyfin
 - `movies.lab.example.org` for Radarr
 - `tv.lab.example.org` for Sonarr
-- `search.lab.example.org` or `indexers.lab.example.org` for Prowlarr
+- `indexers.lab.example.org` for Prowlarr
 - `subtitles.lab.example.org` for Bazarr
-- `downloads.lab.example.org` or `torrents.lab.example.org` for qBittorrent
+- `torrents.lab.example.org` for qBittorrent
 
 The app-native names such as `jellyfin.lab.example.org`, `radarr.lab.example.org`, `sonarr.lab.example.org`, `prowlarr.lab.example.org`, `bazarr.lab.example.org`, and `qbittorrent.lab.example.org` remain valid aliases.
 
@@ -230,11 +230,11 @@ enable_tailscale_core_device_management = true
 
 That second apply approves the advertised subnet route and disables key expiry for the managed Tailscale device.
 
-Once approved, remote clients connected to your tailnet should resolve `jellyfin.lab.example.org`, `movies.lab.example.org`, `downloads.lab.example.org`, and other configured lab hosts through AdGuard, then reach nginx on `lab-core` over Tailscale.
+Once approved, remote clients connected to your tailnet should resolve `jellyfin.lab.example.org`, `movies.lab.example.org`, `torrents.lab.example.org`, and other configured lab hosts through AdGuard, then reach nginx on `lab-core` over Tailscale.
 
 ### qBittorrent
 
-qBittorrent runs on `lab-core` with declarative service config. When the Arr stack is used, Radarr and Sonarr should point at `127.0.0.1:8080` or `downloads.lab.example.org`.
+qBittorrent runs on `lab-core` with declarative service config. When the Arr stack is used, Radarr and Sonarr should point at `127.0.0.1:8080` or `torrents.lab.example.org`.
 
 The qBittorrent NixOS module runs `qbittorrent-nox` on port `8080` with persisted config under `/var/lib/qbittorrent`. VPN isolation is not implemented in the NixOS module; add WireGuard and firewall policy there before relying on this host for VPN-bound downloads.
 
@@ -244,7 +244,7 @@ Remote access flows through Tailscale on `lab-core`:
 remote client -> Tailscale -> lab-core nginx -> qBittorrent:8080
 ```
 
-The default design keeps one Tailscale ingress point and uses nginx for `downloads.lab.example.org`.
+The default design keeps one Tailscale ingress point and uses nginx for `torrents.lab.example.org`.
 
 ## Jellyfin Storage Model
 
