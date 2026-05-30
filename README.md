@@ -132,6 +132,7 @@ Friendly service names are preferred for day-to-day use:
 
 - `lab.example.org` for the service portal
 - `grafana.lab.example.org` or `status.lab.example.org` for Grafana
+- `logs.lab.example.org` for live service logs in Grafana Explore
 - `prometheus.lab.example.org` for Prometheus
 - `alerts.lab.example.org` for Alertmanager
 - `watch.lab.example.org` for Jellyfin
@@ -145,11 +146,13 @@ The app-native names such as `jellyfin.lab.example.org`, `radarr.lab.example.org
 
 ### Monitoring
 
-In the single VM layout, `lab-core` runs Grafana, Prometheus, Alertmanager, blackbox exporter, and node exporter locally.
+In the single VM layout, `lab-core` runs Grafana, Loki, Grafana Alloy, Prometheus, Alertmanager, blackbox exporter, and node exporter locally.
 
 Dashy is the default portal at `https://lab.example.org`. nginx guards the portal with Authelia and forwards the authenticated user to Dashy so the dashboard can hide sections by user. Grafana remains available at `https://grafana.lab.example.org` and `https://status.lab.example.org`. Prometheus and Alertmanager are proxied through nginx at `https://prometheus.lab.example.org` and `https://alerts.lab.example.org`; these routes use the same Authelia forward-auth guard as the other internal admin tools.
 
 The provisioned Grafana dashboards cover homelab overview, host health, service health, and storage/media state. Prometheus checks node exporter, failed systemd units, key filesystem usage, read-only filesystems, public service endpoints, response latency, and TLS expiry.
+
+Grafana also has a Loki datasource fed by Grafana Alloy from the `lab-core` systemd journal. Use `https://logs.lab.example.org/explore` for a live, filterable log stream. Useful LogQL starting points are `{job="systemd-journal"}`, `{unit="nginx.service"}`, `{unit="qbittorrent.service"}`, and `{level="err"}`.
 
 Alertmanager sends warning and critical alerts to Slack through an incoming webhook. Create a dedicated free Slack workspace and a `#homelab-alerts` channel, then set the webhook URL in `.env` before running `nix/secrets/setup.sh`:
 
