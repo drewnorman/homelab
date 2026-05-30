@@ -117,6 +117,7 @@ If the Proxmox template uses different names, update those host metadata fields 
 - nginx and ACME for local HTTPS
 - Tailscale for remote private access
 - Authelia and LLDAP for auth
+- Dashy for the LAN service portal
 - Grafana, Prometheus, Alertmanager, blackbox exporter, and node exporter for monitoring
 - Jellyfin, Radarr, Sonarr, Prowlarr, Bazarr, and qBittorrent
 
@@ -129,7 +130,8 @@ For local-only HTTPS:
 
 Friendly service names are preferred for day-to-day use:
 
-- `lab.example.org` or `grafana.lab.example.org` for Grafana
+- `lab.example.org` for the service portal
+- `grafana.lab.example.org` or `status.lab.example.org` for Grafana
 - `prometheus.lab.example.org` for Prometheus
 - `alerts.lab.example.org` for Alertmanager
 - `watch.lab.example.org` for Jellyfin
@@ -145,7 +147,7 @@ The app-native names such as `jellyfin.lab.example.org`, `radarr.lab.example.org
 
 In the single VM layout, `lab-core` runs Grafana, Prometheus, Alertmanager, blackbox exporter, and node exporter locally.
 
-Grafana is the default dashboard at `https://lab.example.org` and is also available at `https://grafana.lab.example.org`. Prometheus and Alertmanager are proxied through nginx at `https://prometheus.lab.example.org` and `https://alerts.lab.example.org`; these routes use the same Authelia forward-auth guard as the other internal admin tools.
+Dashy is the default portal at `https://lab.example.org`. nginx guards the portal with Authelia and forwards the authenticated user to Dashy so the dashboard can hide sections by user. Grafana remains available at `https://grafana.lab.example.org` and `https://status.lab.example.org`. Prometheus and Alertmanager are proxied through nginx at `https://prometheus.lab.example.org` and `https://alerts.lab.example.org`; these routes use the same Authelia forward-auth guard as the other internal admin tools.
 
 The provisioned Grafana dashboards cover homelab overview, host health, service health, and storage/media state. Prometheus checks node exporter, failed systemd units, key filesystem usage, read-only filesystems, public service endpoints, response latency, and TLS expiry.
 
