@@ -117,7 +117,8 @@ If the Proxmox template uses different names, update those host metadata fields 
 - nginx and ACME for local HTTPS
 - Tailscale for remote private access
 - Authelia and LLDAP for auth
-- Grafana, Prometheus, Alertmanager, and node exporter for monitoring
+- Dashy for the LAN service portal
+- Grafana, Prometheus, Alertmanager, blackbox exporter, and node exporter for monitoring
 - Jellyfin, Radarr, Sonarr, Prowlarr, Bazarr, and qBittorrent
 
 For local-only HTTPS:
@@ -129,25 +130,34 @@ For local-only HTTPS:
 
 Friendly service names are preferred for day-to-day use:
 
-- `lab.example.org` or `grafana.lab.example.org` for Grafana
+- `lab.example.org` for the service portal
+- `grafana.lab.example.org` or `status.lab.example.org` for Grafana
 - `prometheus.lab.example.org` for Prometheus
 - `alerts.lab.example.org` for Alertmanager
 - `watch.lab.example.org` for Jellyfin
 - `movies.lab.example.org` for Radarr
 - `tv.lab.example.org` for Sonarr
-- `search.lab.example.org` or `indexers.lab.example.org` for Prowlarr
+- `indexers.lab.example.org` for Prowlarr
 - `subtitles.lab.example.org` for Bazarr
-- `downloads.lab.example.org` or `torrents.lab.example.org` for qBittorrent
+- `torrents.lab.example.org` for qBittorrent
 
 The app-native names such as `jellyfin.lab.example.org`, `radarr.lab.example.org`, `sonarr.lab.example.org`, `prowlarr.lab.example.org`, `bazarr.lab.example.org`, and `qbittorrent.lab.example.org` remain valid aliases.
 
 ### Monitoring
 
-In the single VM layout, `lab-core` runs Grafana, Prometheus, Alertmanager, and node exporter locally.
+In the single VM layout, `lab-core` runs Grafana, Prometheus, Alertmanager, blackbox exporter, and node exporter locally.
 
-Grafana is the default dashboard at `https://lab.example.org` and is also available at `https://grafana.lab.example.org`. Prometheus and Alertmanager are proxied through nginx at `https://prometheus.lab.example.org` and `https://alerts.lab.example.org`; these routes use the same Authelia forward-auth guard as the other internal admin tools.
+Dashy is the default portal at `https://lab.example.org`. nginx guards the portal with Authelia and forwards the authenticated user to Dashy so the dashboard can hide sections by user. Grafana remains available at `https://grafana.lab.example.org` and `https://status.lab.example.org`. Prometheus and Alertmanager are proxied through nginx at `https://prometheus.lab.example.org` and `https://alerts.lab.example.org`; these routes use the same Authelia forward-auth guard as the other internal admin tools.
 
-The provisioned dashboard covers host availability, CPU, memory, root filesystem usage, and load average. Prometheus includes initial alerts for node exporter outages, high memory usage, and root filesystem usage over 85%. The default Alertmanager receiver is intentionally a no-op until a notification target is added.
+The provisioned Grafana dashboards cover homelab overview, host health, service health, and storage/media state. Prometheus checks node exporter, failed systemd units, key filesystem usage, read-only filesystems, public service endpoints, response latency, and TLS expiry.
+
+Alertmanager sends warning and critical alerts to Slack through an incoming webhook. Create a dedicated free Slack workspace and a `#homelab-alerts` channel, then set the webhook URL in `.env` before running `nix/secrets/setup.sh`:
+
+```sh
+export SLACK_WEBHOOK_URL="https://hooks.slack.com/services/..."
+```
+
+The webhook is stored as the `slack-webhook-url` key in `nix/secrets/edge.yaml`; do not commit the raw URL. Informational alerts remain visible in Prometheus/Alertmanager/Grafana without Slack notifications.
 
 The wildcard certificate is issued with DNS-01 validation through Cloudflare using NixOS `security.acme`. DNS-01 proves ownership by creating temporary `_acme-challenge.lab.example.org` TXT records, so ports 80 and 443 do not need to be exposed publicly.
 
@@ -222,11 +232,11 @@ enable_tailscale_core_device_management = true
 
 That second apply approves the advertised subnet route and disables key expiry for the managed Tailscale device.
 
-Once approved, remote clients connected to your tailnet should resolve `jellyfin.lab.example.org`, `movies.lab.example.org`, `downloads.lab.example.org`, and other configured lab hosts through AdGuard, then reach nginx on `lab-core` over Tailscale.
+Once approved, remote clients connected to your tailnet should resolve `jellyfin.lab.example.org`, `movies.lab.example.org`, `torrents.lab.example.org`, and other configured lab hosts through AdGuard, then reach nginx on `lab-core` over Tailscale.
 
 ### qBittorrent
 
-qBittorrent runs on `lab-core` with declarative service config. When the Arr stack is used, Radarr and Sonarr should point at `127.0.0.1:8080` or `downloads.lab.example.org`.
+qBittorrent runs on `lab-core` with declarative service config. When the Arr stack is used, Radarr and Sonarr should point at `127.0.0.1:8080` or `torrents.lab.example.org`.
 
 The qBittorrent NixOS module runs `qbittorrent-nox` on port `8080` with persisted config under `/var/lib/qbittorrent`. VPN isolation is not implemented in the NixOS module; add WireGuard and firewall policy there before relying on this host for VPN-bound downloads.
 
@@ -236,7 +246,7 @@ Remote access flows through Tailscale on `lab-core`:
 remote client -> Tailscale -> lab-core nginx -> qBittorrent:8080
 ```
 
-The default design keeps one Tailscale ingress point and uses nginx for `downloads.lab.example.org`.
+The default design keeps one Tailscale ingress point and uses nginx for `torrents.lab.example.org`.
 
 ## Jellyfin Storage Model
 
