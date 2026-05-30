@@ -39,6 +39,7 @@
       # SSH public key injected into lab-core. Must match terraform ssh_public_key.
       sshAuthorizedKeys = [
         # Supply the provisioning public key privately.
+        # Supply the provisioning public key privately.
       ];
 
       mkVmHost = name: extraModules:
