@@ -1071,12 +1071,7 @@ in
     port = 3001;
     mutableSettings = false;
     settings = {
-      users = [
-        {
-          name = "admin";
-          password = "!";
-        }
-      ];
+      users = [];
       dns = {
         bind_hosts = [ "0.0.0.0" ];
         port = 53;
