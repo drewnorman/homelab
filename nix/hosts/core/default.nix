@@ -1349,7 +1349,7 @@ in
           username = "secondary";
           email = "secondary@${domain}";
           displayName = "Secondary";
-          groups = [ "media" ];
+          groups = [ "homelab_admins" "media" ];
           passwordFile = config.sops.secrets."lldap-user-secondary-password".path;
         }
       ];
