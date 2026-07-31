@@ -157,6 +157,7 @@ If the Proxmox template uses different names, update those host metadata fields 
 - Dashy for the LAN service portal
 - Grafana, Prometheus, Alertmanager, blackbox exporter, and node exporter for monitoring
 - Home Assistant for house automation, device integrations, and local Assist voice services
+- Open WebUI for the curated OpenAI-backed household chat service
 - Jellyfin, Jellyseerr, Radarr, Sonarr, Prowlarr, Bazarr, and qBittorrent
 
 For local-only HTTPS:
@@ -175,6 +176,7 @@ Friendly service names are preferred for day-to-day use:
 - `prometheus.lab.example.org` for Prometheus
 - `alerts.lab.example.org` for Alertmanager
 - `house.lab.example.org` for Home Assistant
+- `ai.lab.example.org` for Homelab AI
 - `watch.lab.example.org` for Jellyfin
 - `catalog.lab.example.org` for Jellyseerr
 - `movies.lab.example.org` for Radarr
