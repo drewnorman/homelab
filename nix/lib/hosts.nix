@@ -3,7 +3,7 @@
   core = {
     hostname         = "lab-core";
     ip               = "192.0.2.20";
-    sshHost          = "lab-core";
+    sshHost          = "192.0.2.20";
     tailscaleSshHost = "lab-core-ts";
     networkInterface = "ens18";
     bootDevice       = "/dev/vda";
