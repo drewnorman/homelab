@@ -163,6 +163,7 @@ If the Proxmox template uses different names, update those host metadata fields 
 - Dashy for the LAN service portal
 - Grafana, Prometheus, Alertmanager, blackbox exporter, and node exporter for monitoring
 - Home Assistant for house automation, device integrations, and local Assist voice services
+- Frigate for local camera live views and short object-triggered recordings
 - Open WebUI for the curated OpenAI-backed household chat service
 - Jellyfin, Jellyseerr, Radarr, Sonarr, Prowlarr, Bazarr, and qBittorrent
 
@@ -182,6 +183,7 @@ Friendly service names are preferred for day-to-day use:
 - `prometheus.lab.example.org` for Prometheus
 - `alerts.lab.example.org` for Alertmanager
 - `house.lab.example.org` for Home Assistant
+- `cams.lab.example.org` for Frigate cameras
 - `ai.lab.example.org` for Homelab AI
 - `watch.lab.example.org` for Jellyfin
 - `catalog.lab.example.org` for Jellyseerr
@@ -193,6 +195,26 @@ Friendly service names are preferred for day-to-day use:
 
 The app-native names such as `adguard.lab.example.org`, `jellyfin.lab.example.org`, `jellyseerr.lab.example.org`, `radarr.lab.example.org`, `sonarr.lab.example.org`, `prowlarr.lab.example.org`, `bazarr.lab.example.org`, and `qbittorrent.lab.example.org` remain valid aliases.
 `assistant.lab.example.org` is also available as an alias for Home Assistant.
+
+### Cameras
+
+Frigate runs on `lab-core` at `https://cams.lab.example.org`, behind the existing
+Authelia `homelab_admins` policy. nginx terminates HTTPS and proxies to
+Frigate's HTTP web port, which is mapped only to `127.0.0.1`. Frigate's
+unauthenticated API and RTSP/WebRTC ports are not exposed on the LAN. Remote
+browser access follows the existing Tailscale subnet route and split DNS.
+
+Frigate's camera and retention settings live in `nix/assets/frigate/config.yml`.
+The service installs this file to `/var/lib/frigate/config/config.yml` on every
+start, so UI changes to the Frigate config are replaced on the next restart.
+Change the tracked YAML and deploy NixOS instead. Camera credentials live in
+the sops-encrypted `nix/secrets/frigate.yaml` and enter the Podman container
+through a root-only environment file. Do not put credentials in the tracked
+Frigate YAML.
+
+Keep address reservations, device settings and operational logs private.
+Use distinct operator and streaming accounts, and verify live video and
+recordings after a configuration change.
 
 ### Monitoring
 
