@@ -195,6 +195,7 @@ Friendly service names are preferred for day-to-day use:
 
 The app-native names such as `adguard.lab.example.org`, `jellyfin.lab.example.org`, `jellyseerr.lab.example.org`, `radarr.lab.example.org`, `sonarr.lab.example.org`, `prowlarr.lab.example.org`, `bazarr.lab.example.org`, and `qbittorrent.lab.example.org` remain valid aliases.
 `assistant.lab.example.org` is also available as an alias for Home Assistant.
+Both names currently use the Authelia gate.
 
 ### Cameras
 
@@ -249,6 +250,11 @@ configured. On a fresh Home Assistant data directory, recreate them as follows:
 Keep `nix/secrets/mqtt.yaml` encrypted when editing credentials. If a password
 changes, redeploy NixOS and update the matching Home Assistant or Thingino
 client. The Frigate integration uses its own MQTT account automatically.
+
+#### Household dashboard and phone alerts
+
+Provide the dashboard and its automations privately. The tracked examples
+contain no household entities, presence rules or notification targets.
 
 ### Monitoring
 
