@@ -194,7 +194,7 @@ Friendly service names are preferred for day-to-day use:
 - `torrents.lab.example.org` for qBittorrent
 
 The app-native names such as `adguard.lab.example.org`, `jellyfin.lab.example.org`, `jellyseerr.lab.example.org`, `radarr.lab.example.org`, `sonarr.lab.example.org`, `prowlarr.lab.example.org`, `bazarr.lab.example.org`, and `qbittorrent.lab.example.org` remain valid aliases.
-`assistant.lab.example.org` is also available as an alias for Home Assistant.
+`assistant.lab.example.org` redirects to the canonical Home Assistant URL.
 Both names currently use the Authelia gate.
 
 ### Cameras
@@ -268,8 +268,10 @@ Grafana also has a Loki datasource fed by Grafana Alloy from the `lab-core` syst
 
 ### Home Assistant Voice
 
-Home Assistant runs at `https://house.lab.example.org` with `assistant.lab.example.org`
-as an alias. Local Assist services run on `lab-core` through Wyoming:
+Home Assistant runs at `https://house.lab.example.org` with its native login;
+`assistant.lab.example.org` redirects there. Access is limited to LAN and Tailscale
+clients, and this route does not use the Authelia gate. Local Assist services
+run on `lab-core` through Wyoming:
 
 - faster-whisper on `127.0.0.1:10300` for speech-to-text
 - Piper on `127.0.0.1:10200` for text-to-speech, using `en_US-joe-medium`
