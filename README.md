@@ -156,7 +156,7 @@ If the Proxmox template uses different names, update those host metadata fields 
 
 `lab-core` runs these roles on one NixOS VM:
 
-- AdGuard Home for router-facing DNS on port 53
+- AdGuard Home for LAN DNS on port 53 and DHCPv4 on port 67
 - nginx and ACME for local HTTPS
 - Tailscale for remote private access
 - Authelia and LLDAP for auth
@@ -196,6 +196,12 @@ Friendly service names are preferred for day-to-day use:
 The app-native names such as `adguard.lab.example.org`, `jellyfin.lab.example.org`, `jellyseerr.lab.example.org`, `radarr.lab.example.org`, `sonarr.lab.example.org`, `prowlarr.lab.example.org`, `bazarr.lab.example.org`, and `qbittorrent.lab.example.org` remain valid aliases.
 `assistant.lab.example.org` redirects to the canonical Home Assistant URL.
 Both names currently use the Authelia gate.
+
+### LAN DHCP
+
+Keep a single DHCP service active. Verify fresh leases, the default gateway,
+and both local and public lookups during any change of resolver. Back up
+reservations and recovery instructions separately.
 
 ### Cameras
 
