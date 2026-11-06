@@ -156,7 +156,7 @@ If the Proxmox template uses different names, update those host metadata fields 
 
 `lab-core` runs these roles on one NixOS VM:
 
-- AdGuard Home for LAN DNS on port 53 and DHCPv4 on port 67
+- AdGuard Home for LAN DNS on port 53
 - nginx and ACME for local HTTPS
 - Tailscale for remote private access
 - Authelia and LLDAP for auth
