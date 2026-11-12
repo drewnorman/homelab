@@ -14,6 +14,7 @@ The control plane is intentionally split by ownership:
 
 - OpenTofu owns Proxmox resources: the `lab-core` VM, VMID, CPU, memory, disk, network address, and provider-managed DNS or tailnet settings.
 - A separate OpenTofu root owns the OpenAI project control plane; its Admin key remains operator-local and never reaches Terraform state, CI, sops, or `lab-core`.
+- `terraform/youtube` enables the YouTube Data API in the personal Google Cloud project and creates a key restricted to that API.
 - NixOS owns guest configuration: users, services, secrets, firewall rules, app settings, and package state.
 - deploy-rs is the NixOS deployment path. Host self-upgrade is disabled by default so deploy failures have one primary control loop to inspect.
 
