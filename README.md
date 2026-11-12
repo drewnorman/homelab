@@ -6,7 +6,7 @@ This repo manages one consolidated NixOS VM:
 - reproducible service configuration through OpenTofu, NixOS, deploy-rs, and sops-nix
 - external SSD media/download content is managed outside the VM root disk and mounted at `/srv/media` and `/srv/downloads`
 
-The checked-in defaults are for the Proxmox node `hypervisor` at `192.0.2.19` on `192.0.2.0/24`. The Proxmox host IP is managed outside this project and is not changed by OpenTofu.
+The checked-in defaults reflect the current lab. The Proxmox host address is managed outside this project and is not changed by OpenTofu.
 
 ## Architecture
 
@@ -43,6 +43,22 @@ set +a
 
 Provisioned guests are managed over SSH keys only. `TF_VAR_ssh_public_key` is injected during provisioning as the launch/bootstrap key, and deploy-rs uses that key to connect as `root`.
 
+### Public source boundary
+
+This repository is public. Keep household topology and incident timelines in
+private operational notes, with a separate backup. `notes/` is ignored for
+local working copies; it is not a backup. The Home Assistant household
+automation and dashboard assets are deployed from SOPS-encrypted files under
+`nix/secrets/`, so edits must be encrypted before they are committed. Do not
+add plaintext exports, saved OpenTofu plans or state, or credential values to
+Git. Public SSH keys and age recipients are identifiers, not private keys.
+
+Before publishing a change, scan all reachable history with Gitleaks:
+
+```sh
+gitleaks git --redact=100 --log-opts='--all' .
+```
+
 ## Usage
 
 Update `terraform/terraform.tfvars` for your node name, storage names, template VMID, and static IP. The default layout keeps `lab-core` on the router DNS address:
@@ -51,6 +67,17 @@ Update `terraform/terraform.tfvars` for your node name, storage names, template 
 enable_core_vm         = true
 core_vm_template_vm_id = 9000
 core_vm_ip             = "192.0.2.20"
+```
+
+OpenTofu verifies the Proxmox API certificate. The current node uses its
+cluster CA and a certificate whose subject alternative names include the
+Proxmox host IP. Copy the **public CA certificate** from
+`/etc/pve/pve-root-ca.pem` over authenticated SSH to an ignored local file
+such as `.secrets/proxmox-ca.pem`, then set `SSL_CERT_FILE` to its absolute path
+in `.env`. Verify the certificate before running OpenTofu:
+
+```sh
+curl --cacert "$SSL_CERT_FILE" https://192.0.2.19:8006/
 ```
 
 Then run:
@@ -66,7 +93,7 @@ tofu apply
 
 The OpenAI project has an isolated root and state prefix. Its staged rollout,
 dashboard-only billing prerequisites, key bootstrap, and negative tests are
-documented in [notes/homelab-ai-plan.md](notes/homelab-ai-plan.md):
+documented in private operational notes:
 
 ```sh
 cp terraform/openai/terraform.tfvars.example terraform/openai/terraform.tfvars
@@ -220,9 +247,64 @@ the sops-encrypted `nix/secrets/frigate.yaml` and enter the Podman container
 through a root-only environment file. Do not put credentials in the tracked
 Frigate YAML.
 
-Keep address reservations, device settings and operational logs private.
-Use distinct operator and streaming accounts, and verify live video and
-recordings after a configuration change.
+The cameras use stable LAN addresses in the tracked Frigate configuration.
+Their DHCP reservations, radio identifiers, and router settings are kept in
+private operational notes. Administrator credentials are encrypted separately
+from the RTSP accounts Frigate needs. The [public RTSP trial summary](docs/thingino-rtsp-stability-2026-10-31.md)
+records the diagnostic approach without device-level measurements.
+
+After flashing each Thingino Wyze v3 camera:
+
+1. Give it a stable address using the active DHCP service or a static camera
+   configuration, and confirm its main and lower resolution RTSP streams in
+   Thingino. Set both streams to H.264 if available, with the lower resolution
+   stream at 5 fps. Set the main/substream bitrates to 2,500/500 kb/s and keep
+   the main stream at 25 fps.
+2. From `nix/`, make `ssh-to-age` available (`nix shell nixpkgs#ssh-to-age`)
+   and edit the encrypted secret with:
+
+   ```sh
+   SOPS_AGE_KEY_CMD='ssh-to-age -private-key -i $HOME/.ssh/id_ed25519' sops secrets/frigate.yaml
+   ```
+
+   The operator age recipient was derived from that SSH key, but plain
+   `sops secrets/frigate.yaml` cannot use the SSH private key directly to
+   decrypt an `age1...` recipient. This command derives the age identity when
+   needed without saving a second private key. Replace the camera's
+   `REPLACE_ME` values with the account shown under Thingino's **Settings →
+   RTSP/ONVIF Access**. The camera's `root` login is not the RTSP account.
+   URL-encode any reserved characters in those values because go2rtc reads
+   them inside RTSP URLs. Keep them on one line. The file is encrypted when
+   saved.
+3. Change that camera's `enabled` value to `true` in
+   `nix/assets/frigate/config.yml`, then deploy NixOS with `nix run .#deploy-core`
+   from the `nix/` directory. The main stream is assigned to recording and
+   live viewing, and the lower resolution stream to detection. Use the same
+   aspect ratio for both streams where possible.
+4. Confirm that the camera appears in Live and that a person, vehicle, cat,
+   dog, or bird produces a playable Review item. Ordinary motion without a
+   recognized object should not leave a recording.
+
+The default object list is `person`, `car` (including Frigate's default truck
+mapping), `motorcycle`, `bicycle`, `bus`, `dog`, `cat`, and `bird`. Continuous and
+general motion retention are disabled. Alert and detection clips, including
+five seconds before and after each event, are retained for a rolling three
+days. Frigate stores media at `/srv/storage/external/cameras/frigate` and will
+not start if the external SSD is not mounted. Its configuration and database
+stay under `/var/lib/frigate/config` on the VM disk. Exported clips are not
+removed by the three-day retention policy.
+
+Check the service and resource use after both cameras are active:
+
+```sh
+ssh root@192.0.2.20 'systemctl status podman-frigate --no-pager; podman stats --no-stream frigate'
+ssh root@192.0.2.20 'mountpoint /srv/storage/external; df -h /srv/storage/external'
+```
+
+If detection falls behind or the shared VM becomes busy, reduce the camera
+substream resolution or move Frigate to hardware with an accelerator. The
+service's live view uses Frigate's bundled go2rtc; no separate restreaming
+service is required.
 
 #### Home Assistant camera integration
 
@@ -260,8 +342,20 @@ client. The Frigate integration uses its own MQTT account automatically.
 
 #### Household dashboard and phone alerts
 
-Provide the dashboard and its automations privately. The tracked examples
-contain no household entities, presence rules or notification targets.
+Home Assistant loads its UI-managed automations and a separate Nix-managed
+household dashboard and alert configuration. The latter are stored as encrypted
+binary SOPS files in `nix/secrets/household-automations.enc` and
+`nix/secrets/household-status.enc`; the core VM decrypts them at activation.
+Keep plaintext edits in private working files and re-encrypt before committing.
+The default Overview dashboard remains UI-managed. Device names, presence
+rules, notification targets, and recovery details are documented privately.
+
+The TV status integration uses a forced-command SSH key that cannot open a
+shell or forward connections. Its private key is encrypted in
+`nix/secrets/cat-tv-status.yaml`; the corresponding public key and pinned host
+key are tracked under `nix/assets/homeassistant/`. The YouTube Data API key is
+created by the isolated OpenTofu root, restricted to that API, and encrypted
+into `nix/secrets/youtube.yaml` for Home Assistant.
 
 ### Monitoring
 
@@ -282,7 +376,7 @@ run on `lab-core` through Wyoming:
 
 - faster-whisper on `127.0.0.1:10300` for speech-to-text
 - Piper on `127.0.0.1:10200` for text-to-speech, using `en_US-joe-medium`
-- openWakeWord on `0.0.0.0:10400` for VM-hosted wake-word detection
+- openWakeWord on `127.0.0.1:10400` for VM-hosted wake-word detection
 
 For the first room microphone, pass a dedicated USB mic or USB speakerphone
 through from the Proxmox host to VM `120`. `lab-core` runs a local Wyoming
@@ -414,7 +508,11 @@ enable_tailscale_core_device_management = true
 
 That second apply approves the advertised subnet route and disables key expiry for the managed Tailscale device.
 
-Once approved, remote clients connected to your tailnet should resolve `jellyfin.lab.example.org`, `movies.lab.example.org`, `torrents.lab.example.org`, and other configured lab hosts through AdGuard, then reach nginx on `lab-core` over Tailscale.
+Once approved, authorized remote clients should resolve configured lab hosts
+through AdGuard and reach nginx on `lab-core` over Tailscale. Keep the tailnet
+grants limited to the devices and ports each person needs. When a device's
+tailnet address changes, update its policy alias and test the grant before
+relying on remote access.
 
 Verify the route and services on `lab-core` after applying OpenTofu:
 
