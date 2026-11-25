@@ -1,28 +1,33 @@
-proxmox_node_name = "norman"
-proxmox_ssh_host  = "192.168.1.200"
+proxmox_node_name = "pve"
+proxmox_api_url   = "https://pve.example.test:8006/"
+proxmox_ssh_host  = "pve.example.test"
 
 network_bridge  = "vmbr0"
-network_gateway = "192.168.1.1"
+core_vm_vlan_id = 100
+network_gateway = "192.0.2.1"
 network_cidr    = 24
 
 search_domain = "lab.adre.me"
-dns_servers   = ["192.168.1.1", "1.1.1.1"]
+dns_servers   = ["192.0.2.1"]
 
 # Consolidated NixOS VM. Build or import a NixOS cloud-init template first.
-enable_core_vm         = true
-core_vm_template_vm_id = 9000
-core_vm_id             = 120
-core_vm_ip             = "192.168.1.210"
-core_vm_storage        = "local-lvm"
+enable_core_vm          = true
+core_vm_template_vm_id  = 9000
+core_vm_id              = 120
+core_vm_ip              = "192.0.2.10"
+core_vm_storage         = "local-lvm"
 core_vm_disk_gb         = 96
 core_vm_media_disk_path = "/dev/disk/by-uuid/06d2efe6-c0b5-411c-8747-3a4ff0242979"
 core_vm_cores           = 6
 core_vm_memory_mb       = 12288
 
-# Tailscale — enable core device management after lab-core joins the tailnet.
-enable_tailscale_management            = false
+# Tailscale — preserve the existing settings on an enrolled deployment.
+enable_tailscale_management             = false
 enable_tailscale_core_device_management = false
-tailscale_tailnet                      = "-"
+tailscale_tailnet                       = "-"
+# Set these to the existing values before enabling management.
+# tailscale_split_dns_nameserver_ip = "203.0.113.53"
+# tailscale_core_routes             = ["203.0.113.0/24"]
 
 # Cloudflare DNS — enable after adre.me is on Cloudflare.
 enable_cloudflare_dns = false

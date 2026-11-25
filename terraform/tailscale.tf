@@ -18,7 +18,14 @@ resource "tailscale_dns_split_nameservers" "homelab" {
   count = var.enable_tailscale_management ? 1 : 0
 
   domain      = var.search_domain
-  nameservers = [local.tailscale_split_dns_nameserver_ip]
+  nameservers = [var.tailscale_split_dns_nameserver_ip]
+
+  lifecycle {
+    precondition {
+      condition     = var.tailscale_split_dns_nameserver_ip != null && var.tailscale_split_dns_nameserver_ip != ""
+      error_message = "Set the current split-DNS nameserver in your private tfvars before enabling Tailscale management."
+    }
+  }
 }
 
 data "tailscale_device" "core" {
@@ -32,8 +39,14 @@ resource "tailscale_device_subnet_routes" "core" {
   count = var.enable_tailscale_management && local.tailscale_core_device_management_enabled ? 1 : 0
 
   device_id = data.tailscale_device.core[0].node_id
-  # Expose the consolidated VM through Tailscale.
-  routes = local.tailscale_core_routes
+  routes    = distinct(var.tailscale_core_routes)
+
+  lifecycle {
+    precondition {
+      condition     = length(var.tailscale_core_routes) > 0
+      error_message = "Set the currently approved lab-core routes in your private tfvars before enabling device management."
+    }
+  }
 }
 
 resource "tailscale_device_key" "core" {

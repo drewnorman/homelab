@@ -13,7 +13,9 @@ let
   catTvPlaybackStatus = pkgs.writers.writePython3Bin "cat-tv-playback-status" {}
     (lib.removePrefix "#!/usr/bin/env python3\n"
       (builtins.readFile ../../modules/cat-tv-playback-status.py));
-  catTvKnownHosts = ../../assets/homeassistant/cat-tv-known-hosts;
+  catTvKnownHosts = pkgs.writeText "cat-tv-known-hosts"
+    (lib.optionalString (hostMeta.catTv.hostKey != null)
+      "${hostMeta.catTv.host} ${hostMeta.catTv.hostKey}\n");
   catTvQueueTemplate = ''
     {%- set ns = namespace(birder=[], handsome=[], paul=[], queue=[]) -%}
     {%- for id in [states('sensor.cat_tv_discovery')] + (state_attr('sensor.cat_tv_discovery', 'birder') or []) -%}
@@ -587,6 +589,12 @@ let
     '';
   };
 
+  frigateConfig = pkgs.writeText "frigate-config.yml" (
+    lib.replaceStrings
+      [ "@MQTT_HOST@" "@CAMERA_1_HOST@" "@CAMERA_2_HOST@" ]
+      [ hostMeta.ip hostMeta.frigate.camera1 hostMeta.frigate.camera2 ]
+      (builtins.readFile ../../assets/frigate/config.yml)
+  );
   frigatePrepare = pkgs.writeShellApplication {
     name = "frigate-prepare";
     runtimeInputs = [ pkgs.coreutils pkgs.util-linux ];
@@ -599,7 +607,7 @@ let
       fi
       install -d -m 0700 /srv/storage/external/cameras/frigate
       install -d -m 0700 /var/lib/frigate/config
-      install -m 0600 ${../../assets/frigate/config.yml} /var/lib/frigate/config/config.yml
+      install -m 0600 ${frigateConfig} /var/lib/frigate/config/config.yml
     '';
   };
 
@@ -713,7 +721,7 @@ let
             extraConfig = ''
               allow 127.0.0.1;
               allow ::1;
-              allow 192.168.1.0/24;
+              allow ${hostMeta.trustedCidr};
               allow 100.64.0.0/10;
               allow fd7a:115c:a1e0::/48;
               deny all;
@@ -949,9 +957,8 @@ let
   ];
 in
 {
-  # Resolve local service names directly instead of relying on the router's
-  # intermittent DNS relay. Keep router and public DNS for bootstrap fallback.
-  networking.nameservers = lib.mkForce [ hostMeta.ip "192.168.1.1" "1.1.1.1" ];
+  # Use the gateway resolver for local and public names.
+  networking.nameservers = lib.mkForce [ hostMeta.gateway ];
   # Keep MQTT on the LAN for cameras and Home Assistant; tailnet clients use
   # the authenticated HTTPS routes and split DNS instead.
   networking.firewall.allowedTCPPorts = [ 53 ];
@@ -1256,10 +1263,9 @@ in
     enable = true;
     authKeyFile = config.sops.secrets.tailscale-auth-key.path;
     useRoutingFeatures = "server";
-    extraUpFlags = [
-      "--accept-dns=false"
-      "--advertise-routes=192.168.1.0/24"
-    ];
+    extraUpFlags = [ "--accept-dns=false" ]
+      ++ lib.optional (hostMeta.tailscaleRoutes != [])
+        "--advertise-routes=${lib.concatStringsSep "," hostMeta.tailscaleRoutes}";
   };
 
   security.acme = lib.mkIf enableTls {
@@ -1371,7 +1377,13 @@ in
           sensor = {
             name = "Cat TV Playback";
             unique_id = "cat_tv_playback";
-            command = "${catTvPlaybackStatus}/bin/cat-tv-playback-status ${pkgs.openssh}/bin/ssh ${config.sops.secrets.cat-tv-status-key.path} ${catTvKnownHosts}";
+            command = lib.escapeShellArgs [
+              "${catTvPlaybackStatus}/bin/cat-tv-playback-status"
+              "${pkgs.openssh}/bin/ssh"
+              config.sops.secrets.cat-tv-status-key.path
+              catTvKnownHosts
+              hostMeta.catTv.host
+            ];
             command_timeout = 10;
             scan_interval = 15;
             value_template = "{{ value_json.state }}";
@@ -1944,10 +1956,10 @@ in
         interface_name = hostMeta.networkInterface;
         local_domain_name = "lan";
         dhcpv4 = {
-          gateway_ip = "192.168.1.1";
+          gateway_ip = hostMeta.gateway;
           subnet_mask = "255.255.255.0";
-          range_start = "192.168.1.211";
-          range_end = "192.168.1.254";
+          range_start = hostMeta.adguardDhcpRange.start;
+          range_end = hostMeta.adguardDhcpRange.end;
           lease_duration = 86400;
         };
       };

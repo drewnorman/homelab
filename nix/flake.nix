@@ -42,7 +42,11 @@
         ];
       };
       pkgsJellyfin = import nixpkgs-jellyfin { inherit system; };
-      hosts  = import ./lib/hosts.nix;
+      privateNetworkPath = builtins.getEnv "HOMELAB_NETWORK_CONFIG";
+      networkConfig = builtins.fromJSON (builtins.readFile (
+        if privateNetworkPath == "" then ./lib/household-network.example.json else privateNetworkPath
+      ));
+      hosts = import ./lib/hosts.nix networkConfig;
       deployCli = pkgs.writeShellApplication {
         name = "deploy";
         runtimeInputs = [ pkgs.nixVersions.nix_2_30 pkgs.deploy-rs ];
@@ -51,9 +55,20 @@
         '';
       };
 
-      coreHosts = [
-        "core"
-      ];
+      deployCore = name: node: pkgs.writeShellApplication {
+        inherit name;
+        runtimeInputs = [ deployCli pkgs.coreutils ];
+        text = ''
+          config_path="''${HOMELAB_NETWORK_CONFIG:-../.secrets/household-network.json}"
+          if [ ! -f "$config_path" ] || [ ! -r "$config_path" ]; then
+            echo "Set HOMELAB_NETWORK_CONFIG to a readable private household network JSON file." >&2
+            exit 1
+          fi
+          HOMELAB_NETWORK_CONFIG="$(realpath -- "$config_path")"
+          export HOMELAB_NETWORK_CONFIG
+          exec deploy "$@" .#${node} -- --impure
+        '';
+      };
 
       # SSH public key injected into lab-core. Must match terraform ssh_public_key.
       sshAuthorizedKeys = [
@@ -110,17 +125,8 @@
         # Keep the deploy-rs input above for its activation library and checks.
         deploy-rs = deployCli;
 
-        deploy-core = pkgs.writeShellApplication {
-          name = "deploy-core";
-          runtimeInputs = [ deployCli ];
-          text = lib.concatMapStringsSep "\n" (host: "deploy \"$@\" .#${host}") coreHosts;
-        };
-
-        deploy-core-tailscale = pkgs.writeShellApplication {
-          name = "deploy-core-tailscale";
-          runtimeInputs = [ deployCli ];
-          text = "deploy \"$@\" .#core-tailscale";
-        };
+        deploy-core = deployCore "deploy-core" "core";
+        deploy-core-tailscale = deployCore "deploy-core-tailscale" "core-tailscale";
       };
 
       apps.${system} = {
