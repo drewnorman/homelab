@@ -8,13 +8,4 @@ locals {
   tailscale_core_device_management_enabled = (
     var.enable_tailscale_core_device_management
   )
-
-  tailscale_split_dns_nameserver_ip = coalesce(
-    var.tailscale_split_dns_nameserver_ip,
-    local.core_vm.ip,
-  )
-
-  tailscale_core_routes = distinct([
-    "192.168.1.0/24",
-  ])
 }

@@ -1,7 +1,6 @@
 variable "proxmox_api_url" {
   description = "Proxmox API endpoint. Trust the cluster CA and use an address on the certificate."
   type        = string
-  default     = "https://192.168.1.200:8006/"
 }
 
 variable "proxmox_api_token_id" {
@@ -25,13 +24,11 @@ variable "proxmox_tls_insecure" {
 variable "proxmox_node_name" {
   description = "The Proxmox node where guests will be created."
   type        = string
-  default     = "norman"
 }
 
 variable "proxmox_ssh_host" {
   description = "SSH hostname or address for the Proxmox node, used for root-only host disk passthrough commands."
   type        = string
-  default     = "192.168.1.200"
 }
 
 variable "homelab_name" {
@@ -46,10 +43,15 @@ variable "network_bridge" {
   default     = "vmbr0"
 }
 
+variable "core_vm_vlan_id" {
+  description = "Trusted VLAN tag applied to the lab-core virtual NIC."
+  type        = number
+  default     = null
+}
+
 variable "network_gateway" {
   description = "Default gateway for statically assigned guests."
   type        = string
-  default     = "192.168.1.1"
 }
 
 variable "network_cidr" {
@@ -61,7 +63,6 @@ variable "network_cidr" {
 variable "dns_servers" {
   description = "DNS servers used during initial VM provisioning."
   type        = list(string)
-  default     = ["192.168.1.1", "1.1.1.1"]
 }
 
 variable "search_domain" {
@@ -103,9 +104,8 @@ variable "core_vm_id" {
 }
 
 variable "core_vm_ip" {
-  description = "Static IP for lab-core. This is the router DNS IP."
+  description = "Static trusted-VLAN IP for lab-core."
   type        = string
-  default     = "192.168.1.210"
 }
 
 variable "core_vm_storage" {
@@ -166,9 +166,16 @@ variable "enable_tailscale_core_device_management" {
 }
 
 variable "tailscale_split_dns_nameserver_ip" {
-  description = "Optional override for the split-DNS nameserver. Defaults to lab-core."
+  description = "Current split-DNS nameserver. Required when tailnet management is enabled."
   type        = string
   default     = null
+}
+
+variable "tailscale_core_routes" {
+  description = "Currently approved lab-core subnet routes. Required when lab-core device management is enabled."
+  type        = list(string)
+  default     = []
+  nullable    = false
 }
 
 variable "tailscale_api_key" {

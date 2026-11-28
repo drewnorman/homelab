@@ -2,17 +2,18 @@
 
 This repo manages one consolidated NixOS VM:
 
-- `lab-core` as a NixOS VM for DNS, reverse proxy, TLS, Tailscale, auth, monitoring, media apps, and downloads
+- `lab-core` as a NixOS VM for reverse proxy, TLS, Tailscale, auth, monitoring, media apps, downloads, and the legacy AdGuard Home resolver
 - reproducible service configuration through OpenTofu, NixOS, deploy-rs, and sops-nix
 - external SSD media/download content is managed outside the VM root disk and mounted at `/srv/media` and `/srv/downloads`
 
-The checked-in defaults reflect the current lab. The Proxmox host address is managed outside this project and is not changed by OpenTofu.
+The checked-in network examples use documentation addresses. The Proxmox host address is managed outside this project.
 
 ## Architecture
 
 The control plane is intentionally split by ownership:
 
 - OpenTofu owns Proxmox resources: the `lab-core` VM, VMID, CPU, memory, disk, network address, and provider-managed DNS or tailnet settings.
+- OPNsense runs household routing, firewalling, DHCP, and local DNS. Its operational configuration and recovery exports are kept privately.
 - A separate OpenTofu root owns the OpenAI project control plane; its Admin key remains operator-local and never reaches Terraform state, CI, sops, or `lab-core`.
 - `terraform/youtube` enables the YouTube Data API in the personal Google Cloud project and creates a key restricted to that API.
 - NixOS owns guest configuration: users, services, secrets, firewall rules, app settings, and package state.
@@ -26,27 +27,37 @@ Reproducibility comes from the checked-in OpenTofu configuration, Nix flake, hos
 - A Proxmox API token with permissions to create and manage the `lab-core` VM
 - A NixOS cloud-init VM template in Proxmox for `lab-core`
 - A local `.env` file exporting secret `TF_VAR_*` values plus `TF_VAR_ssh_public_key`
-- A `terraform/terraform.tfvars` file based on `terraform/terraform.tfvars.example`
+- A private `terraform/terraform.tfvars` for Proxmox and OpenTofu deployment settings
+- A private `.secrets/household-network.json` for NixOS deployment settings
 - An OpenAI Admin API key exported as `OPENAI_ADMIN_KEY` when operating `terraform/openai`
 
 ## Secrets
 
-Create `terraform/terraform.tfvars`, then create and load a local `.env` before running OpenTofu:
+On a new checkout, copy the example inputs and replace their documentation values before deploying. Preserve existing private configuration when updating a deployment:
 
 ```sh
-cp terraform/terraform.tfvars.example terraform/terraform.tfvars
-$EDITOR .env
+cp -n terraform/terraform.tfvars.example terraform/terraform.tfvars
+install -d -m 0700 .secrets
+cp -n nix/lib/household-network.example.json .secrets/household-network.json
+chmod 0600 .secrets/household-network.json
+"$EDITOR" terraform/terraform.tfvars .secrets/household-network.json .env
 set -a
 source .env
 set +a
 ```
+
+Keep the VM address, gateway, and legacy Tailscale routes consistent across both
+private files. Use the existing split-DNS address and route approvals during the
+Tailscale hold. CI evaluates NixOS with the checked-in example. Deployments use
+the private JSON.
 
 Provisioned guests are managed over SSH keys only. `TF_VAR_ssh_public_key` is injected during provisioning as the launch/bootstrap key, and deploy-rs uses that key to connect as `root`.
 
 ### Public source boundary
 
 This repository is public. Keep household topology and incident timelines in
-private operational notes, with a separate backup. `notes/` is ignored for
+private operational notes, with a separate backup. Keep production addresses,
+VLAN tags, and host mappings in the ignored deployment inputs. `notes/` is ignored for
 local working copies; it is not a backup. The Home Assistant household
 automation and dashboard assets are deployed from SOPS-encrypted files under
 `nix/secrets/`, so edits must be encrypted before they are committed. Do not
@@ -61,12 +72,15 @@ gitleaks git --redact=100 --log-opts='--all' .
 
 ## Usage
 
-Update `terraform/terraform.tfvars` for your node name, storage names, template VMID, and static IP. The default layout keeps `lab-core` on the router DNS address:
+Set `LAB_CORE_HOST` and `PROXMOX_SSH_HOST` from your private inputs when
+using the SSH examples below.
+
+Update `terraform/terraform.tfvars` for your node name, storage names, template VMID, and static IP. The default layout puts `lab-core` on the Trusted VLAN:
 
 ```hcl
 enable_core_vm         = true
 core_vm_template_vm_id = 9000
-core_vm_ip             = "192.168.1.210"
+core_vm_ip             = "192.0.2.10"
 ```
 
 OpenTofu verifies the Proxmox API certificate. The current node uses its
@@ -74,10 +88,10 @@ cluster CA and a certificate whose subject alternative names include the
 Proxmox host IP. Copy the **public CA certificate** from
 `/etc/pve/pve-root-ca.pem` over authenticated SSH to an ignored local file
 such as `.secrets/proxmox-ca.pem`, then set `SSL_CERT_FILE` to its absolute path
-in `.env`. Verify the certificate before running OpenTofu:
+in `.env`. Set `PROXMOX_API_URL` to the endpoint from your private tfvars and verify the certificate before running OpenTofu:
 
 ```sh
-curl --cacert "$SSL_CERT_FILE" https://192.168.1.200:8006/
+curl --cacert "$SSL_CERT_FILE" "$PROXMOX_API_URL"
 ```
 
 Then run:
@@ -115,8 +129,10 @@ cd nix
 nix run .#deploy-core
 ```
 
-The LAN deploy target uses the static `192.168.1.210` address, avoiding a
-dependency on short-hostname DNS. The deploy-rs CLI and its Nix 2.30 runtime
+The deploy apps read `../.secrets/household-network.json` from the `nix/`
+directory. Set `HOMELAB_NETWORK_CONFIG` to an alternate file if needed. The LAN
+target uses the static VM address from that file. Do not upload private
+deployment builds to a public binary cache. The deploy-rs CLI and its Nix 2.30 runtime
 come from the flake-locked nixpkgs binary cache; the compatible runtime avoids
 the deploy-rs failure with Nix 2.33 and newer. The deploy-rs input remains the
 source of activation helpers and deployment checks.
@@ -161,10 +177,6 @@ podman run --rm \
 The named volume keeps downloaded Nix paths between runs, avoiding the cold
 store rebuild behavior of one-shot containers.
 
-For the default `norman` host, the managed address is:
-
-- `lab-core`: `192.168.1.210`
-
 If stale provider-managed resources from optional Cloudflare or Tailscale management remain in state while those integrations are disabled, remove those stale state entries or re-enable the matching credentials before expecting a full clean plan.
 
 External SSD media for Jellyfin and the Arr stack is kept outside the VM root disk. OpenTofu attaches the Samsung T7 partition to `core_vm_id` with a root-only Proxmox `qm set` provisioner, and NixOS mounts it by filesystem UUID; see [terraform/core-vm.tf](/home/drew/code/personal/homelab/terraform/core-vm.tf:1) and [nix/hosts/core/default.nix](/home/drew/code/personal/homelab/nix/hosts/core/default.nix:422).
@@ -184,7 +196,7 @@ If the Proxmox template uses different names, update those host metadata fields 
 
 `lab-core` runs these roles on one NixOS VM:
 
-- AdGuard Home for LAN DNS on port 53
+- AdGuard Home for the legacy Tailscale DNS path
 - nginx and ACME for local HTTPS
 - Tailscale for remote private access
 - Authelia and LLDAP for auth
@@ -197,7 +209,7 @@ If the Proxmox template uses different names, update those host metadata fields 
 
 For local-only HTTPS:
 
-- AdGuard rewrites `*.lab.adre.me` to `lab-core`
+- OPNsense Unbound resolves `lab.adre.me` and `*.lab.adre.me` to `lab-core` for household clients
 - nginx in `lab-core` serves `*.lab.adre.me` with a public Let's Encrypt wildcard certificate
 - only hosts explicitly listed in the nginx virtual host config are proxied
 - nothing needs to be exposed on your router
@@ -225,13 +237,19 @@ The app-native names such as `adguard.lab.adre.me`, `jellyfin.lab.adre.me`, `jel
 `assistant.lab.adre.me` redirects to the canonical Home Assistant URL.
 Both names currently use the Authelia gate.
 
-### LAN DHCP
+### Household network
 
-The router currently serves DHCP, while AdGuard Home on the core VM provides
-local DNS. Keep only one DHCP server active during a handoff and verify fresh
-local and public lookups from a client. The [public incident summary](docs/netgear-dns-incident-2026-11-06.md)
-records the recovery lessons; exact leases, reservations, and rollback commands
-are kept in private operational notes.
+OPNsense routes and filters traffic between the Management, Trusted, IoT, and
+Guest VLANs. Dnsmasq on OPNsense serves IPv4 DHCP. Unbound is the primary
+household resolver and handles local service names and DNS filtering. OPNsense
+also supplies a separate Dnsmasq DNS listener for the two devices whose
+restricted cloud rules depend on it.
+
+Keep one DHCP server active per network during a handoff. Verify fresh leases
+and local and public DNS lookups from a client. The
+[public incident summary](docs/netgear-dns-incident-2026-11-06.md) records the
+recovery lessons. Keep exact reservations, device-specific firewall rules,
+configuration exports, and rollback commands in private operational notes.
 
 ### Cameras
 
@@ -239,17 +257,19 @@ Frigate runs on `lab-core` at `https://cams.lab.adre.me`, behind the existing
 Authelia `homelab_admins` policy. nginx terminates HTTPS and proxies to
 Frigate's HTTP web port, which is mapped only to `127.0.0.1`. Frigate's
 unauthenticated API and RTSP/WebRTC ports are not exposed on the LAN. Remote
-browser access follows the existing Tailscale subnet route and split DNS.
+browser access to the migrated service remains part of the staged Tailscale
+validation.
 
-Frigate's camera and retention settings live in `nix/assets/frigate/config.yml`.
-The service installs this file to `/var/lib/frigate/config/config.yml` on every
+Frigate's camera and retention template lives in `nix/assets/frigate/config.yml`.
+NixOS fills in the broker and camera addresses from the private network JSON.
+The service installs the rendered file to `/var/lib/frigate/config/config.yml` on every
 start, so UI changes to the Frigate config are replaced on the next restart.
 Change the tracked YAML and deploy NixOS instead. Camera credentials live in
 the sops-encrypted `nix/secrets/frigate.yaml` and enter the Podman container
 through a root-only environment file. Do not put credentials in the tracked
 Frigate YAML.
 
-The cameras use stable LAN addresses in the tracked Frigate configuration.
+The cameras use stable LAN addresses from the private network JSON.
 Their DHCP reservations, radio identifiers, and router settings are kept in
 private operational notes. Administrator credentials are encrypted separately
 from the RTSP accounts Frigate needs. The [public RTSP trial summary](docs/thingino-rtsp-stability-2026-10-31.md)
@@ -299,8 +319,8 @@ removed by the three-day retention policy.
 Check the service and resource use after both cameras are active:
 
 ```sh
-ssh root@192.168.1.210 'systemctl status podman-frigate --no-pager; podman stats --no-stream frigate'
-ssh root@192.168.1.210 'mountpoint /srv/storage/external; df -h /srv/storage/external'
+ssh "root@$LAB_CORE_HOST" 'systemctl status podman-frigate --no-pager; podman stats --no-stream frigate'
+ssh "root@$LAB_CORE_HOST" 'mountpoint /srv/storage/external; df -h /srv/storage/external'
 ```
 
 If detection falls behind or the shared VM becomes busy, reduce the camera
@@ -310,7 +330,7 @@ service is required.
 
 #### Home Assistant camera integration
 
-`lab-core` runs an authenticated Mosquitto broker at `192.168.1.210:1883` for
+`lab-core` runs an authenticated Mosquitto broker on TCP port `1883` for
 Home Assistant, Frigate, and the two Thingino cameras. Each client has its own
 password in `nix/secrets/mqtt.yaml`. The broker has no nginx route. Frigate's
 MQTT settings are tracked in `nix/assets/frigate/config.yml`; its RTSP restream
@@ -321,11 +341,11 @@ The live Home Assistant instance has both the MQTT and Frigate integrations
 configured. On a fresh Home Assistant data directory, recreate them as follows:
 
 1. In Home Assistant, add **Settings → Devices & services → Add integration →
-   MQTT**. Use `192.168.1.210`, port `1883`, username `homeassistant`, and the
+   MQTT**. Use the lab-core address, port `1883`, username `homeassistant`, and the
    matching password from `nix/secrets/mqtt.yaml`. The [Frigate integration
    guide](https://docs.frigate.video/integrations/home-assistant/) requires this
    shared broker.
-2. On each Thingino camera, set `ha.mqtt.host` to `192.168.1.210` and
+2. On each Thingino camera, set `ha.mqtt.host` to the lab-core address and
    `ha.mqtt.username` and `ha.mqtt.password` to that camera's dedicated MQTT
    account in `/etc/thingino.json`. Set `ha.enabled` to `true` and
    `ha.enable_live_view`, `ha.enable_ota`, and `ha.enable_reboot` to `false`,
@@ -390,25 +410,25 @@ After plugging the mic into the Proxmox host, identify its USB vendor/product
 ID:
 
 ```sh
-ssh root@192.168.1.200 'lsusb'
+ssh "root@$PROXMOX_SSH_HOST" 'lsusb'
 ```
 
 Pass it through to `lab-core`, replacing `vvvv:pppp` with the USB ID:
 
 ```sh
-ssh root@192.168.1.200 'qm set 120 -usb0 host=vvvv:pppp,usb3=1'
+ssh "root@$PROXMOX_SSH_HOST" 'qm set 120 -usb0 host=vvvv:pppp,usb3=1'
 ```
 
 Then verify the VM sees an ALSA capture device:
 
 ```sh
-ssh root@192.168.1.210 'lsusb; arecord -l; systemctl status wyoming-satellite --no-pager'
+ssh "root@$LAB_CORE_HOST" 'lsusb; arecord -l; systemctl status wyoming-satellite --no-pager'
 ```
 
 If the satellite does not start automatically after hotplug, start it once:
 
 ```sh
-ssh root@192.168.1.210 'systemctl start wyoming-satellite'
+ssh "root@$LAB_CORE_HOST" 'systemctl start wyoming-satellite'
 ```
 
 The custom wake word is intended to be `Hey Rudy`. Train an openWakeWord model
@@ -449,7 +469,9 @@ export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_DNS_API_TOKEN}"
 export TF_VAR_cloudflare_api_token="${CLOUDFLARE_DNS_API_TOKEN}"
 ```
 
-No permanent public `A`, `AAAA`, or `CNAME` record is required for `*.lab.adre.me` as long as access stays LAN-only. AdGuard keeps resolving `*.lab.adre.me` to `lab-core` internally. The ACME DNS provider will create and remove temporary TXT records under:
+Keep `*.lab.adre.me` in internal DNS. OPNsense Unbound resolves the lab names
+to `lab-core` for household clients. The ACME DNS provider creates and removes
+temporary public TXT records under:
 
 ```text
 _acme-challenge.lab.adre.me
@@ -469,9 +491,19 @@ model is known to expose AVX-compatible features required by openWakeWord.
 
 ### Remote Access with Tailscale
 
-This lab uses Tailscale on `lab-core` for private remote access without router port forwards or a static ISP IP. `lab-core` advertises the lab subnet route by default:
+OPNsense is the staged Tailscale subnet router for Management and Trusted.
+Gateway route approval is on hold pending the packaged Disable SNAT fix and
+verification that forwarded traffic preserves the client source address and
+matches the assigned interface's firewall rules. Keep the current tailnet
+policy, split-DNS target, legacy `lab-core` advertisement and route approval,
+and lab-core key-expiry management in place during the hold. Keep AdGuard Home
+running through the transition.
 
-- `192.168.1.0/24` for lab services behind AdGuard and nginx
+Review gateway route approvals, policy publication, split-DNS migration, and
+legacy route retirement separately. Use the private cutover runbook for the
+sequence and cellular tests with admin and family identities before retiring
+the legacy path. Remote access to the migrated lab services still needs that
+end-to-end check.
 
 OpenTofu can manage the Tailscale admin-console pieces through the official Tailscale provider. Set a Tailscale API token outside source control:
 
@@ -486,7 +518,10 @@ Then enable the tailnet-wide settings:
 enable_tailscale_management = true
 ```
 
-The first OpenTofu apply will generate an auth key, enable MagicDNS, and configure split DNS for `lab.adre.me`. Split DNS defaults to `core_vm_ip`; override `tailscale_split_dns_nameserver_ip` if you need to pin it to another resolver.
+With management enabled, OpenTofu manages an auth key, MagicDNS, and split DNS
+for `lab.adre.me`. Set `tailscale_split_dns_nameserver_ip` to the current
+resolver and `tailscale_core_routes` to the currently approved routes in the
+private tfvars. Preserve those values through the hold.
 
 Store the generated key in the shared edge/core sops secret before deploying NixOS:
 
@@ -502,28 +537,21 @@ export TAILSCALE_AUTH_KEY="tskey-auth-..."
 
 The `lab-core` VM runs Tailscale natively, including IP forwarding and the advertised route.
 
-After the first NixOS deploy, `lab-core` should be joined to the tailnet. Enable device management and apply OpenTofu again:
+For an enrolled `lab-core` device whose legacy route and key expiry are already
+managed by OpenTofu, retain the existing device management setting:
 
 ```hcl
 enable_tailscale_core_device_management = true
 ```
 
-That second apply approves the advertised subnet route and disables key expiry for the managed Tailscale device.
-
-Once approved, authorized remote clients should resolve configured lab hosts
-through AdGuard and reach nginx on `lab-core` over Tailscale. Keep the tailnet
-grants limited to the devices and ports each person needs. When a device's
-tailnet address changes, update its policy alias and test the grant before
-relying on remote access.
-
-Verify the route and services on `lab-core` after applying OpenTofu:
+Review the plan for any changes to the legacy route, split DNS, or lab-core
+device key before applying VM changes during the hold. Inspect the local
+advertisement and listeners over the LAN:
 
 ```sh
-ssh root@192.168.1.210 'tailscale status; tailscale debug prefs'
-ssh root@192.168.1.210 'sysctl net.ipv4.ip_forward; ss -lntup | grep -E ":(53|80|443)[[:space:]]"'
+ssh "root@$LAB_CORE_HOST" 'tailscale status; tailscale debug prefs'
+ssh "root@$LAB_CORE_HOST" 'sysctl net.ipv4.ip_forward; ss -lntup | grep -E ":(53|80|443)[[:space:]]"'
 ```
-
-The Tailscale preferences should advertise `192.168.1.0/24`, and the tailnet must approve that same route. For an end-to-end test on a phone, connect Tailscale, enable its DNS settings, disable Wi-Fi, and load `https://lab.adre.me` plus at least one proxied service over cellular data.
 
 ### qBittorrent
 
@@ -531,14 +559,8 @@ qBittorrent runs on `lab-core` with declarative service config. When the Arr sta
 
 The qBittorrent NixOS module runs `qbittorrent-nox` on port `8080` with persisted config under `/var/lib/qbittorrent`. VPN isolation is not implemented in the NixOS module; add WireGuard and firewall policy there before relying on this host for VPN-bound downloads.
 
-Remote access flows through Tailscale on `lab-core`:
-
-```text
-remote client -> Tailscale -> lab-core nginx -> qBittorrent:8080
-```
-
-The default design keeps one Tailscale ingress point and uses nginx for `torrents.lab.adre.me`.
-That vhost is protected by Authelia for members of the `media` LLDAP group. qBittorrent
+Clients use nginx for `torrents.lab.adre.me`. That vhost is protected by
+Authelia for members of the `media` LLDAP group. qBittorrent
 itself binds the Web UI to `127.0.0.1` and bypasses its native Web UI login for loopback
 requests, so users authenticate once through Authelia while nginx and local Arr services can
 reach the qBittorrent API without a second app-specific login.

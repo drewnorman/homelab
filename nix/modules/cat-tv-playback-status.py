@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-def main(ssh, key, known_hosts):
+def main(ssh, key, known_hosts, host):
     command = [
         ssh,
         "-F", "/dev/null",
@@ -16,7 +16,7 @@ def main(ssh, key, known_hosts):
         "-o", "ConnectTimeout=3",
         "-o", f"UserKnownHostsFile={known_hosts}",
         "-o", "StrictHostKeyChecking=yes",
-        "root@192.168.1.117",
+        f"root@{host}",
         "status",
     ]
     try:
@@ -44,4 +44,4 @@ def main(ssh, key, known_hosts):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:])

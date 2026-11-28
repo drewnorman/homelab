@@ -1,10 +1,10 @@
 # Central host registry.
+network:
 {
   core = {
     hostname         = "lab-core";
-    ip               = "192.168.1.210";
-    sshHost          = "192.168.1.210";
-    tailscaleSshHost = "lab-core-ts";
+    inherit (network) ip gateway trustedCidr tailscaleSshHost tailscaleRoutes adguardDhcpRange frigate catTv;
+    sshHost          = network.ip;
     networkInterface = "ens18";
     bootDevice       = "/dev/vda";
     rootDevice       = "/dev/disk/by-label/nixos";
