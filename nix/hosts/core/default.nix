@@ -4,6 +4,7 @@ let
   domain = "lab.adre.me";
   baseDn = "dc=lab,dc=adre,dc=me";
   enableTls = true;
+  syslogPort = 1514;
   customAutheliaLogin = true;
   externalScheme = if enableTls then "https" else "http";
   piperVoice = "en_US-joe-medium";
@@ -964,6 +965,11 @@ in
   networking.firewall.allowedTCPPorts = [ 53 ];
   networking.firewall.interfaces.${hostMeta.networkInterface}.allowedTCPPorts = [ 1883 ];
   networking.firewall.allowedUDPPorts = [ 53 ];
+  networking.firewall.extraCommands = ''
+    iptables -w -A nixos-fw -i ${lib.escapeShellArg hostMeta.networkInterface} \
+      -s ${lib.escapeShellArg config.networking.defaultGateway.address} -d ${lib.escapeShellArg hostMeta.ip} \
+      -p tcp --dport ${toString syslogPort} -j nixos-fw-accept
+  '';
 
   environment.systemPackages = with pkgs; [
     alsa-utils
@@ -2212,6 +2218,36 @@ in
         job  = "systemd-journal",
         host = "core",
       }
+      forward_to    = [loki.write.local.receiver]
+    }
+
+    discovery.relabel "opnsense" {
+      targets = []
+
+      rule {
+        source_labels = ["__syslog_message_app_name"]
+        target_label  = "syslog_identifier"
+      }
+
+      rule {
+        source_labels = ["__syslog_message_severity"]
+        target_label  = "level"
+      }
+    }
+
+    loki.source.syslog "opnsense" {
+      listener {
+        address                = "${hostMeta.ip}:${toString syslogPort}"
+        protocol               = "tcp"
+        syslog_format          = "rfc5424"
+        use_incoming_timestamp = true
+        labels = {
+          job  = "opnsense",
+          host = "opnsense",
+        }
+      }
+
+      relabel_rules = discovery.relabel.opnsense.rules
       forward_to    = [loki.write.local.receiver]
     }
 

@@ -389,6 +389,8 @@ The provisioned Grafana dashboards cover homelab overview, host health, service 
 
 Grafana also has a Loki datasource fed by Grafana Alloy from the `lab-core` systemd journal. Use `https://logs.lab.adre.me/explore` for a live, filterable log stream. Useful LogQL starting points are `{job="systemd-journal"}`, `{unit="nginx.service"}`, `{unit="qbittorrent.service"}`, and `{level="err"}`.
 
+For gateway logs, select Loki and query `{job="opnsense"}`. Add `syslog_identifier="filterlog"` for firewall events or `syslog_identifier="dnsmasq-dhcp"` for DHCP. OPNsense sends RFC 5424 syslog over TCP port 1514. The Alloy listener binds to the `lab-core` LAN address, and the host firewall accepts connections from the gateway's LAN address only. Local gateway logging remains available during a collector outage.
+
 ### Home Assistant Voice
 
 Home Assistant runs at `https://house.lab.adre.me` with its native login;
