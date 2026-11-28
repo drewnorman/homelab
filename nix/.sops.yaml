@@ -39,6 +39,11 @@ creation_rules:
     key_groups:
       - age: [*operator]
 
+  # OPNsense's Cloudflare credential is provisioned by the operator.
+  - path_regex: secrets/opnsense\.yaml$
+    key_groups:
+      - age: [*operator]
+
   - path_regex: secrets/edge\.yaml$
     key_groups:
       - age: [*operator, *lab-core]
