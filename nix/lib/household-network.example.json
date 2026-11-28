@@ -1,0 +1,19 @@
+{
+  "ip": "192.0.2.10",
+  "gateway": "192.0.2.1",
+  "trustedCidr": "192.0.2.0/24",
+  "tailscaleSshHost": "lab-core.example.test",
+  "tailscaleRoutes": ["203.0.113.0/24"],
+  "adguardDhcpRange": {
+    "start": "192.0.2.100",
+    "end": "192.0.2.199"
+  },
+  "frigate": {
+    "camera1": "198.51.100.10",
+    "camera2": "198.51.100.11"
+  },
+  "catTv": {
+    "host": "192.0.2.20",
+    "hostKey": null
+  }
+}

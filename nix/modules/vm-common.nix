@@ -26,8 +26,8 @@
       prefixLength = 24;
     }
   ];
-  networking.defaultGateway = "192.0.2.1";
-  networking.nameservers    = [ "192.0.2.1" "1.1.1.1" ];
+  networking.defaultGateway = hostMeta.gateway;
+  networking.nameservers    = [ hostMeta.gateway ];
 
   nix = {
     settings = {

@@ -1,6 +1,6 @@
 # Consolidated NixOS VM target.
 #
-# lab-core owns the router DNS IP and runs the consolidated service stack.
+# lab-core runs applications on the trusted VLAN. The gateway owns client DNS.
 
 resource "proxmox_virtual_environment_vm" "core" {
   count = var.enable_core_vm ? 1 : 0
@@ -65,8 +65,9 @@ resource "proxmox_virtual_environment_vm" "core" {
   }
 
   network_device {
-    bridge = var.network_bridge
-    model  = "virtio"
+    bridge  = var.network_bridge
+    model   = "virtio"
+    vlan_id = var.core_vm_vlan_id
   }
 
   operating_system {
