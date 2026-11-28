@@ -5,6 +5,8 @@ let
   baseDn = "dc=lab,dc=adre,dc=me";
   enableTls = true;
   syslogPort = 1514;
+  netflowPort = 2055;
+  netflowDirectory = "/var/lib/netflow";
   customAutheliaLogin = true;
   externalScheme = if enableTls then "https" else "http";
   piperVoice = "en_US-joe-medium";
@@ -969,10 +971,14 @@ in
     iptables -w -A nixos-fw -i ${lib.escapeShellArg hostMeta.networkInterface} \
       -s ${lib.escapeShellArg config.networking.defaultGateway.address} -d ${lib.escapeShellArg hostMeta.ip} \
       -p tcp --dport ${toString syslogPort} -j nixos-fw-accept
+    iptables -w -A nixos-fw -i ${lib.escapeShellArg hostMeta.networkInterface} \
+      -s ${lib.escapeShellArg config.networking.defaultGateway.address} -d ${lib.escapeShellArg hostMeta.ip} \
+      -p udp --dport ${toString netflowPort} -j nixos-fw-accept
   '';
 
   environment.systemPackages = with pkgs; [
     alsa-utils
+    nfdump
     usbutils
   ];
 
@@ -2139,6 +2145,21 @@ in
   systemd.services."authelia-main".environment = {
     AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD_FILE =
       config.sops.secrets.authelia-lldap-password.path;
+  };
+
+  systemd.services.netflow-collector = {
+    description = "NetFlow collector for OPNsense";
+    wantedBy = [ "multi-user.target" ];
+    wants = [ "network-online.target" ];
+    after = [ "network-online.target" ];
+    serviceConfig = {
+      DynamicUser = true;
+      StateDirectory = "netflow";
+      StateDirectoryMode = "0700";
+      ExecStartPre = "${lib.getExe' pkgs.nfdump "nfexpire"} -u ${netflowDirectory} -s 1G -t 7d -w 95";
+      ExecStart = "${lib.getExe' pkgs.nfdump "nfcapd"} -b ${hostMeta.ip} -p ${toString netflowPort} -w ${netflowDirectory} -t 60 -e";
+      Restart = "on-failure";
+    };
   };
 
   services.loki = {

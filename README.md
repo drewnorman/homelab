@@ -391,6 +391,13 @@ Grafana also has a Loki datasource fed by Grafana Alloy from the `lab-core` syst
 
 For gateway logs, select Loki and query `{job="opnsense"}`. Add `syslog_identifier="filterlog"` for firewall events or `syslog_identifier="dnsmasq-dhcp"` for DHCP. OPNsense sends RFC 5424 syslog over TCP port 1514. The Alloy listener binds to the `lab-core` LAN address, and the host firewall accepts connections from the gateway's LAN address only. Local gateway logging remains available during a collector outage.
 
+The NetFlow pilot exports NetFlow v9 from the Trusted VLAN to `lab-core` on UDP port 2055. The collector accepts flows from the gateway's LAN address and retains up to seven days or 1 GiB. With `trusted_cidr` set to the Trusted subnet, use these reports as root on `lab-core` to rank cross-subnet downloads and uploads by bytes:
+
+```sh
+nfdump -R /var/lib/netflow -s dstip/bytes -n 10 "dst net $trusted_cidr and not src net $trusted_cidr"
+nfdump -R /var/lib/netflow -s srcip/bytes -n 10 "src net $trusted_cidr and not dst net $trusted_cidr"
+```
+
 ### Home Assistant Voice
 
 Home Assistant runs at `https://house.lab.adre.me` with its native login;
