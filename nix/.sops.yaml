@@ -48,6 +48,10 @@ creation_rules:
     key_groups:
       - age: [*operator, *lab-core]
 
+  - path_regex: secrets/network-snmp\.enc$
+    key_groups:
+      - age: [*operator, *lab-core]
+
   - path_regex: secrets/lldap\.yaml$
     key_groups:
       - age: [*operator, *lab-core]
