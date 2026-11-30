@@ -387,6 +387,37 @@ Dashy is the default portal at `https://lab.adre.me`. nginx guards the portal wi
 
 The provisioned Grafana dashboards cover homelab overview, host health, service health, and storage/media state. Prometheus checks node exporter, failed systemd units, key filesystem usage, read-only filesystems, public service endpoints, response latency, and TLS expiry.
 
+Open **Network Overview** from Homelab Overview for the gateway, switch, and AP
+dashboards. The wired checks from `lab-core` measure the gateway's TCP DNS
+listener, two public IPv4 targets, and local and public DNS answers. The
+internet probe charts use the `lab-core` vantage point. OPNsense Reporting →
+Health shows the gateway's own monitoring results.
+
+Bring up network telemetry in this order:
+
+1. Install `os-node_exporter` on OPNsense. Bind it to the Trusted gateway
+   address on TCP 9100, enable CPU, memory, and network collectors, and allow
+   only `lab-core` to reach it. Verify `/metrics` from `lab-core`, then set
+   `networkMonitoring.gatewayExporter` in the private household JSON. Use
+   `gatewayInterfaces` to select the actual WAN and VLAN interface names and
+   `gatewayUi` for the System Health link.
+2. Set each device's private `address` for its reachability probe. Allow ICMP
+   echo from `lab-core` to those addresses. For devices that support read-only
+   SNMPv3, configure SHA authentication and AES privacy using the separate
+   device credentials in `nix/secrets/network-snmp.enc`. Allow UDP 161 from
+   `lab-core` to SNMP-enabled devices only. Verify that the devices can route
+   replies to `lab-core`. A switch without a return route can use a host
+   route through the Management gateway. Enable each device's `snmp` field
+   once a direct authenticated check from `lab-core` succeeds. Use the observed
+   SNMP interface names for switch `portLabels`, switch `apPort`, and the
+   optional AP `uplink` selector. If the AP lacks the required SNMPv3 support,
+   use its reachability probe and switch-side uplink counters.
+3. Verify the scrapes in Prometheus and confirm each instrumented uplink's rate
+   changes with traffic. Set `networkMonitoring.alerts` after 24 hours of
+   healthy connectivity measurements to enable five-minute DNS and Internet
+   failure warnings through Alertmanager. All probes and notifications depend
+   on `lab-core` being up.
+
 Grafana also has a Loki datasource fed by Grafana Alloy from the `lab-core` systemd journal. Use `https://logs.lab.adre.me/explore` for a live, filterable log stream. Useful LogQL starting points are `{job="systemd-journal"}`, `{unit="nginx.service"}`, `{unit="qbittorrent.service"}`, and `{level="err"}`.
 
 For gateway logs, select Loki and query `{job="opnsense"}`. Add `syslog_identifier="filterlog"` for firewall events or `syslog_identifier="dnsmasq-dhcp"` for DHCP. OPNsense sends RFC 5424 syslog over TCP port 1514. The Alloy listener binds to the `lab-core` LAN address, and the host firewall accepts connections from the gateway's LAN address only. Local gateway logging remains available during a collector outage.
