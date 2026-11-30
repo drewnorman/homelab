@@ -62,12 +62,16 @@ let
     hash = "sha256-YmKWsQ4VyLO9cb2RxO2Q5A7TMq8BMWYcLsCEpoMGXNM=";
   };
 
+  grafanaProxyDirectory = "/run/grafana/proxy";
+  grafanaSocket = "${grafanaProxyDirectory}/grafana.sock";
+  grafanaHealthPort = 13000;
+  grafanaHealthUrl = "http://127.0.0.1:${toString grafanaHealthPort}/health";
+
   local = {
     adguard     = "127.0.0.1:3001";
     authelia    = "127.0.0.1:9091";
     lldapHttp   = "127.0.0.1:17170";
     lldapLdap   = "127.0.0.1:3890";
-    grafana     = "127.0.0.1:3000";
     loki        = "127.0.0.1:3100";
     prometheus  = "127.0.0.1:9090";
     alertmanager = "127.0.0.1:9093";
@@ -453,9 +457,8 @@ let
             backgroundColor = "rgba(255, 255, 255, 0.94)";
             url = "https://grafana.${domain}/";
             statusCheck = true;
-            statusCheckUrl = "http://${local.grafana}/";
-            statusCheckAllowInsecure = true;
-            statusCheckAcceptCodes = "200,204,301,302,401,403";
+            statusCheckUrl = grafanaHealthUrl;
+            statusCheckAcceptCodes = "200";
           }
           {
             title = "Logs";
@@ -465,9 +468,8 @@ let
             backgroundColor = "rgba(255, 255, 255, 0.94)";
             url = "https://logs.${domain}/explore?left=%7B%22datasource%22:%22loki%22,%22queries%22:%5B%7B%22expr%22:%22%7Bjob%3D%5C%22systemd-journal%5C%22%7D%22%7D%5D,%22range%22:%7B%22from%22:%22now-15m%22,%22to%22:%22now%22%7D%7D";
             statusCheck = true;
-            statusCheckUrl = "http://${local.grafana}/";
-            statusCheckAllowInsecure = true;
-            statusCheckAcceptCodes = "200,204,301,302,401,403";
+            statusCheckUrl = grafanaHealthUrl;
+            statusCheckAcceptCodes = "200";
           }
           {
             title = "Prometheus";
@@ -1758,7 +1760,34 @@ in
       "sh"
       "-lc"
       ''
-        node -e 'const fs = require("fs"); const path = "/app/services/status-check.js"; const oldText = "module.exports = (paramStr, render) => {\n"; const newText = "module.exports = (paramStr, render) => {\n  paramStr = paramStr && paramStr.replace(/^\\/\\?/, \"?\");\n"; const content = fs.readFileSync(path, "utf8"); fs.writeFileSync(path, content.includes(newText) ? content : content.replace(oldText, newText));'
+        node <<'JS' || exit 1
+        const fs = require("fs");
+        const path = "/app/services/status-check.js";
+        let content = fs.readFileSync(path, "utf8");
+        function patch(before, after) {
+          if (content.includes(after)) return;
+          if (!content.includes(before)) throw new Error("Unsupported Dashy status-check.js");
+          content = content.replace(before, after);
+        }
+        patch(
+          "module.exports = (paramStr, render) => {\n",
+          'module.exports = (paramStr, render) => {\n  paramStr = paramStr && paramStr.replace(/^\\/\\?/, "?");\n',
+        );
+        // Dashy also accepts 2xx and some 3xx responses when acceptCodes is set.
+        patch(
+          "  const startTime = new Date();",
+          '  const isGrafanaHealth = url === "${grafanaHealthUrl}";\n  const startTime = new Date();',
+        );
+        patch(
+          "    maxRedirects,\n",
+          "    maxRedirects: isGrafanaHealth ? 0 : maxRedirects,\n",
+        );
+        patch(
+          "      const successStatus = getResponseType(statusCode, validCodes);",
+          "      const successStatus = isGrafanaHealth ? statusCode === 200 : getResponseType(statusCode, validCodes);",
+        );
+        fs.writeFileSync(path, content);
+        JS
         exec node server.js
       ''
     ];
@@ -1877,6 +1906,9 @@ in
     requires = [ "openai-policy-gateway.service" ];
   };
 
+  users.groups.grafana-proxy = {};
+  systemd.services.nginx.serviceConfig.SupplementaryGroups = [ "grafana-proxy" ];
+
   services.nginx = {
     enable = true;
     recommendedProxySettings = true;
@@ -1913,7 +1945,28 @@ in
           };
         };
       };
-      "grafana.${domain}" = mkVhost { backend = local.grafana; sso = true; aliases = [ "status.${domain}" "logs.${domain}" ]; };
+      "grafana.${domain}" = mkVhost {
+        backend = "unix:${grafanaSocket}";
+        sso = true;
+        aliases = [ "status.${domain}" "logs.${domain}" ];
+      };
+      "grafana-health" = {
+        listen = [{ addr = "127.0.0.1"; port = grafanaHealthPort; }];
+        locations."= /health" = {
+          proxyPass = "http://unix:${grafanaSocket}:/api/health";
+          recommendedProxySettings = false;
+          extraConfig = ''
+            if ($request_method !~ ^(GET|HEAD)$) {
+              add_header Allow "GET, HEAD" always;
+              return 405;
+            }
+            proxy_pass_request_headers off;
+            proxy_pass_request_body off;
+            proxy_set_header Content-Length "";
+          '';
+        };
+        locations."/".return = "404";
+      };
       "prometheus.${domain}" = mkVhost { backend = local.prometheus; sso = true; aliases = [ "metrics.${domain}" ]; };
       "alerts.${domain}" = mkVhost { backend = local.alertmanager; sso = true; };
       "house.${domain}" = mkHomeAssistantVhost { backend = local.homeassistant; };
@@ -2288,13 +2341,24 @@ in
     }
   '';
 
+  systemd.services.grafana.serviceConfig = {
+    SupplementaryGroups = [ "grafana-proxy" ];
+    # Create the setgid directory outside Grafana's RestrictSUIDSGID sandbox.
+    ExecStartPre = [
+      "+${lib.getExe' pkgs.systemd "systemd-tmpfiles"} --create ${pkgs.writeText "grafana-proxy.conf" ''
+        d ${grafanaProxyDirectory} 2750 grafana grafana-proxy -
+      ''}"
+    ];
+  };
+
   services.grafana = {
     enable = true;
     settings = {
       security.secret_key = "$__file{${config.sops.secrets.grafana-secret-key.path}}";
       server = {
-        http_addr = "127.0.0.1";
-        http_port = 3000;
+        protocol = "socket";
+        socket = grafanaSocket;
+        socket_mode = "0660";
         domain = "grafana.${domain}";
         root_url = "${externalScheme}://grafana.${domain}";
       };
@@ -2307,7 +2371,7 @@ in
         header_name = "Remote-User";
         header_property = "username";
         auto_sign_up = true;
-        whitelist = "127.0.0.1";
+        whitelist = "";
         headers = "Name:Remote-Name Email:Remote-Email Groups:Remote-Groups";
       };
       users = {
