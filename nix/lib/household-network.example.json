@@ -2,6 +2,26 @@
   "ip": "192.0.2.10",
   "gateway": "192.0.2.1",
   "trustedCidr": "192.0.2.0/24",
+  "networkMonitoring": {
+    "gatewayExporter": true,
+    "gatewayUi": "https://gateway.example.test",
+    "gatewayInterfaces": "wan|vlan[0-9]+",
+    "switch": {
+      "address": "198.51.100.2",
+      "snmp": true,
+      "apPort": "port3",
+      "portLabels": {
+        "port1": "Gateway",
+        "port2": "Proxmox",
+        "port3": "AP"
+      }
+    },
+    "accessPoint": {
+      "address": "198.51.100.3",
+      "snmp": true
+    },
+    "alerts": true
+  },
   "tailscaleSshHost": "lab-core.example.test",
   "tailscaleRoutes": ["203.0.113.0/24"],
   "adguardDhcpRange": {

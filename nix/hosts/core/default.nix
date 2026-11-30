@@ -902,7 +902,7 @@ let
     datasource = prometheusDatasource;
     targets = [ (mkTarget expr) ];
   } // extra;
-  mkDashboard = uid: title: panels: pkgs.writeText "${uid}.json" (builtins.toJSON {
+  mkDashboard = uid: title: panels: extra: pkgs.writeText "${uid}.json" (builtins.toJSON ({
     inherit uid title panels;
     tags = [ "homelab" "monitoring" ];
     timezone = "browser";
@@ -913,8 +913,12 @@ let
       from = "now-6h";
       to = "now";
     };
-  });
-  dashboardDir = pkgs.linkFarm "homelab-grafana-dashboards" [
+  } // extra));
+  networkMonitoring = import ./network-monitoring.nix {
+    inherit lib hostMeta domain mkPanel mkDashboard;
+    inherit (local) blackbox;
+  };
+  dashboardDir = pkgs.linkFarm "homelab-grafana-dashboards" ([
     {
       name = "homelab-overview.json";
       path = mkDashboard "homelab-overview" "Homelab Overview" [
@@ -926,7 +930,7 @@ let
         (mkPanel 6 "timeseries" "HTTP Latency" { h = 8; w = 12; x = 12; y = 4; } "probe_duration_seconds{job=\"blackbox\"}" { fieldConfig.defaults.unit = "s"; })
         (mkPanel 7 "timeseries" "Key Filesystem Usage" { h = 8; w = 12; x = 0; y = 12; } "100 * (1 - (node_filesystem_avail_bytes{job=\"node\",mountpoint=~\"/|/srv/media|/srv/downloads|/srv/storage/external\",fstype!=\"rootfs\"} / node_filesystem_size_bytes{job=\"node\",mountpoint=~\"/|/srv/media|/srv/downloads|/srv/storage/external\",fstype!=\"rootfs\"}))" { fieldConfig.defaults.unit = "percent"; })
         (mkPanel 8 "table" "Failed Systemd Units" { h = 8; w = 12; x = 12; y = 12; } "node_systemd_unit_state{job=\"node\",host=\"core\",state=\"failed\"}" {})
-      ];
+      ] { links = [ (networkMonitoring.dashboardLink "network-overview" "Network Overview") ]; };
     }
     {
       name = "homelab-host-health.json";
@@ -937,7 +941,7 @@ let
         (mkPanel 4 "timeseries" "Swap Used" { h = 8; w = 12; x = 12; y = 8; } "100 * (1 - (node_memory_SwapFree_bytes{job=\"node\",host=\"core\"} / node_memory_SwapTotal_bytes{job=\"node\",host=\"core\"}))" { fieldConfig.defaults.unit = "percent"; })
         (mkPanel 5 "timeseries" "Disk IO Time" { h = 8; w = 12; x = 0; y = 16; } "rate(node_disk_io_time_seconds_total{job=\"node\",host=\"core\"}[5m])" { fieldConfig.defaults.unit = "percentunit"; })
         (mkPanel 6 "timeseries" "Network Throughput" { h = 8; w = 12; x = 12; y = 16; } "rate(node_network_receive_bytes_total{job=\"node\",host=\"core\",device!~\"lo|veth.*|docker.*|br-.*\"}[5m]) + rate(node_network_transmit_bytes_total{job=\"node\",host=\"core\",device!~\"lo|veth.*|docker.*|br-.*\"}[5m])" { fieldConfig.defaults.unit = "Bps"; })
-      ];
+      ] {};
     }
     {
       name = "homelab-service-health.json";
@@ -946,7 +950,7 @@ let
         (mkPanel 2 "timeseries" "Endpoint Latency" { h = 8; w = 12; x = 0; y = 8; } "probe_duration_seconds{job=\"blackbox\"}" { fieldConfig.defaults.unit = "s"; })
         (mkPanel 3 "timeseries" "HTTP Status Codes" { h = 8; w = 12; x = 12; y = 8; } "probe_http_status_code{job=\"blackbox\"}" {})
         (mkPanel 4 "timeseries" "TLS Expiry Days" { h = 8; w = 24; x = 0; y = 16; } "(probe_ssl_earliest_cert_expiry{job=\"blackbox\"} - time()) / 86400" { fieldConfig.defaults.unit = "d"; })
-      ];
+      ] {};
     }
     {
       name = "homelab-storage-media.json";
@@ -955,9 +959,9 @@ let
         (mkPanel 2 "timeseries" "Inode Usage" { h = 8; w = 12; x = 12; y = 0; } "100 * (1 - (node_filesystem_files_free{job=\"node\",mountpoint=~\"/|/srv/media|/srv/downloads|/srv/storage/external\"} / node_filesystem_files{job=\"node\",mountpoint=~\"/|/srv/media|/srv/downloads|/srv/storage/external\"}))" { fieldConfig.defaults.unit = "percent"; })
         (mkPanel 3 "table" "Read-only Mounts" { h = 8; w = 12; x = 0; y = 8; } "node_filesystem_readonly{job=\"node\",host=\"core\",mountpoint=~\"/|/srv/media|/srv/downloads|/srv/storage/external\"}" {})
         (mkPanel 4 "timeseries" "Disk Read/Write" { h = 8; w = 12; x = 12; y = 8; } "rate(node_disk_read_bytes_total{job=\"node\",host=\"core\"}[5m]) + rate(node_disk_written_bytes_total{job=\"node\",host=\"core\"}[5m])" { fieldConfig.defaults.unit = "Bps"; })
-      ];
+      ] {};
     }
-  ];
+  ] ++ networkMonitoring.dashboards);
 in
 {
   # Use the gateway resolver for local and public names.
@@ -1067,6 +1071,11 @@ in
     group = "grafana";
     mode = "0400";
     restartUnits = [ "grafana.service" ];
+  };
+  sops.secrets.network-snmp-exporter-env = lib.mkIf networkMonitoring.snmp.enable {
+    sopsFile = ../../secrets/network-snmp.enc;
+    format = "binary";
+    restartUnits = [ "prometheus-snmp-exporter.service" ];
   };
   sops.secrets.lldap-jwt-secret = {
     sopsFile = ../../secrets/lldap.yaml;
@@ -2350,15 +2359,22 @@ in
       listenAddress = "127.0.0.1";
       port = 9115;
       openFirewall = false;
-      configFile = pkgs.writeText "blackbox.yml" ''
-        modules:
-          http_2xx:
-            prober: http
-            timeout: 5s
-            http:
-              preferred_ip_protocol: ip4
-              follow_redirects: true
-      '';
+      configFile = pkgs.writeText "blackbox.yml" (builtins.toJSON {
+        modules = networkMonitoring.probeModules // {
+          http_2xx = {
+            prober = "http";
+            timeout = "5s";
+            http = { preferred_ip_protocol = "ip4"; follow_redirects = true; };
+          };
+        };
+      });
+    };
+    exporters.snmp = lib.mkIf networkMonitoring.snmp.enable {
+      enable = true;
+      listenAddress = "127.0.0.1";
+      openFirewall = false;
+      configuration = networkMonitoring.snmp.configuration;
+      environmentFile = config.sops.secrets.network-snmp-exporter-env.path;
     };
     globalConfig.scrape_interval = "30s";
     scrapeConfigs = [
@@ -2406,7 +2422,7 @@ in
           }
         ];
       }
-    ];
+    ] ++ networkMonitoring.scrapeConfigs;
     alertmanagers = [
       {
         scheme = "http";
@@ -2497,6 +2513,7 @@ in
                   summary: "Memory usage is over 90% on {{ $labels.host }}"
       ''
     ];
+    ruleFiles = map (pkgs.writeText "network-alerts.yml") networkMonitoring.alertRules;
     alertmanager = {
       enable = true;
       listenAddress = "127.0.0.1";
