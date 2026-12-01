@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Norman's USB Ethernet uplink every 5 seconds
+
+[Timer]
+OnActiveSec=5s
+OnUnitInactiveSec=5s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

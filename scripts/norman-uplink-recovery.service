@@ -1,0 +1,12 @@
+[Unit]
+Description=Restore Norman's detached USB Ethernet uplink
+After=networking.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/norman-uplink-recovery.py
+RuntimeDirectory=norman-uplink-recovery
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=30s
+SyslogLevel=notice
+LogLevelMax=notice
