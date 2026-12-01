@@ -1,0 +1,13 @@
+[Unit]
+Description=Restore the host's detached USB Ethernet uplink
+After=networking.service
+
+[Service]
+EnvironmentFile=/etc/proxmox-uplink-recovery.env
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/proxmox-uplink-recovery.py
+RuntimeDirectory=proxmox-uplink-recovery
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=30s
+SyslogLevel=notice
+LogLevelMax=notice
