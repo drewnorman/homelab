@@ -605,6 +605,35 @@ itself binds the Web UI to `127.0.0.1` and bypasses its native Web UI login for 
 requests, so users authenticate once through Authelia while nginx and local Arr services can
 reach the qBittorrent API without a second app-specific login.
 
+### Media requests
+
+Use [Seerr](https://catalog.lab.adre.me) to request a movie or select the
+seasons you want. In Seerr's **Users** settings, grant **Auto-Approve Movies**
+and **Auto-Approve Series** to household requesters individually. Seerr then adds
+the title immediately and shows when it becomes available in Jellyfin.
+
+Open the title's Radarr or Sonarr link from Seerr and use **Interactive Search**.
+The media stack bootstrap disables search on approval and configures the
+Prowlarr sync profiles and Arr indexers for interactive search only. This also
+disables RSS grabs for existing monitored titles. The selected torrent still
+goes to qBittorrent and imports normally.
+
+- **Household Movies 1080p** is Seerr's movie default. Choose a 1080p WEB-DL
+  or Blu-ray encode first, with 720p or SD available for older titles. H.264
+  with AAC is a starting point for broad playback compatibility.
+- **Household Movies 4K** is a per-movie choice in Radarr. Compare the size of
+  2160p HEVC encodes and check Jellyfin **Playback Info** on the devices that
+  will play them. HDR and Dolby Vision support depends on the client.
+- **Household TV Season Packs** is Seerr's TV default. Search from the season
+  row for a complete 720p pack or an SD fallback. Verify the episode coverage
+  and total size before grabbing. A complete 1080p pack can be selected as a
+  manual exception. Leave a season waiting when the results only offer
+  individual episodes or partial packs.
+
+For each grab, compare the tracker, release group, and seeders as well as the
+reported source and size. Profile rejection reasons are visible during
+interactive search. The three household profiles have upgrades disabled.
+
 ## Jellyfin Storage Model
 
 Jellyfin runs on `lab-core`. Its service data lives under the VM root disk, while media content is supplied by the external SSD mount.
