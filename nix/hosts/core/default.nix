@@ -224,6 +224,29 @@ let
       display: none !important;
     }
 
+    .home .item-group-container.orientation-auto > :is(.section_manage, .section_admin) {
+      grid-column: 1 / -1;
+    }
+
+    .home .there-are-items.inner-size-medium {
+      grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+    }
+
+    .home .item.size-medium .tile-title {
+      display: block;
+      height: auto;
+      min-height: 1.875rem;
+      /* Override the theme's fixed title width and clear the status indicator. */
+      max-width: min(12rem, calc(100% - 2.75rem)) !important;
+    }
+
+    .home .item.size-medium .tile-title .text {
+      font-size: 1rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-overflow: clip;
+    }
+
     .status-pill {
       border-radius: 999px !important;
       padding: 0.16rem 0.55rem !important;
@@ -275,6 +298,7 @@ let
     appConfig = {
       theme = "minimal-light";
       layout = "auto";
+      colCount = 4;
       iconSize = "medium";
       contentMaxWidth = "1480px";
       defaultOpeningMethod = "newtab";
@@ -317,18 +341,6 @@ let
             statusCheckAllowInsecure = true;
             statusCheckAcceptCodes = "200,204,301,302,401,403";
           }
-        ];
-      }
-      {
-        name = "Watch";
-        icon = "fas fa-play";
-        displayData = {
-          cols = 2;
-          itemSize = "medium";
-          color = "rgba(255, 255, 255, 0.88)";
-          customStyles = "border: 1px solid rgba(23, 33, 43, 0.12); box-shadow: 0 18px 48px rgba(23, 33, 43, 0.14); color: #17212b; backdrop-filter: blur(6px);";
-        };
-        items = [
           {
             title = "Cameras";
             description = "Live views and recent detected activity";
@@ -341,6 +353,18 @@ let
             statusCheckAllowInsecure = true;
             statusCheckAcceptCodes = "200,204,301,302,401,403";
           }
+        ];
+      }
+      {
+        name = "Media";
+        icon = "fas fa-play";
+        displayData = {
+          cols = 2;
+          itemSize = "medium";
+          color = "rgba(255, 255, 255, 0.88)";
+          customStyles = "border: 1px solid rgba(23, 33, 43, 0.12); box-shadow: 0 18px 48px rgba(23, 33, 43, 0.14); color: #17212b; backdrop-filter: blur(6px);";
+        };
+        items = [
           {
             title = "Jellyfin";
             description = "Movies, shows, and music";
@@ -371,7 +395,7 @@ let
         name = "Manage";
         icon = "fas fa-sliders";
         displayData = {
-          cols = 5;
+          cols = 4;
           itemSize = "medium";
           color = "rgba(255, 255, 255, 0.88)";
           customStyles = "border: 1px solid rgba(23, 33, 43, 0.12); box-shadow: 0 18px 48px rgba(23, 33, 43, 0.14); color: #17212b; backdrop-filter: blur(6px);";
@@ -443,7 +467,7 @@ let
         name = "Admin";
         icon = "fas fa-lock";
         displayData = {
-          cols = 5;
+          cols = 4;
           itemSize = "medium";
           color = "rgba(255, 255, 255, 0.88)";
           customStyles = "border: 1px solid rgba(23, 33, 43, 0.12); box-shadow: 0 18px 48px rgba(23, 33, 43, 0.14); color: #17212b; backdrop-filter: blur(6px);";
