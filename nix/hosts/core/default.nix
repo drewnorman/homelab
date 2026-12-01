@@ -2702,7 +2702,6 @@ in
     after = [ "seerr.service" "radarr.service" "sonarr.service" "qbittorrent.service" "prowlarr.service" "podman-flaresolverr.service" ];
     wants = [ "seerr.service" "radarr.service" "sonarr.service" "qbittorrent.service" "prowlarr.service" "podman-flaresolverr.service" ];
     wantedBy = [ "multi-user.target" ];
-    path = [ pkgs.curl pkgs.systemd ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
@@ -2712,7 +2711,6 @@ in
 
       ${pkgs.python3}/bin/python3 <<'PY'
       import json
-      import os
       import time
       import urllib.error
       import urllib.request
@@ -2723,6 +2721,16 @@ in
       sonarr_config = Path("/var/lib/sonarr/.config/NzbDrone/config.xml")
       prowlarr_config = Path("/var/lib/prowlarr/config.xml")
       jellyseerr_settings = Path("/var/lib/private/jellyseerr/config/settings.json")
+      radarr_base_url = "http://127.0.0.1:7878/api/v3"
+      sonarr_base_url = "http://127.0.0.1:8989/api/v3"
+      prowlarr_base_url = "http://127.0.0.1:9696/api/v1"
+      seerr_base_url = "http://127.0.0.1:5055/api/v1"
+
+      interactive_search = {
+          "enableRss": False,
+          "enableAutomaticSearch": False,
+          "enableInteractiveSearch": True,
+      }
 
       def read_api_key(path):
           if not path.exists():
@@ -2806,6 +2814,115 @@ in
                   return
           fields.append({"name": name, "value": value})
 
+      def save_named(base_url, api_key, endpoint, resources, desired):
+          current = next((item for item in resources if item["name"] == desired["name"]), None)
+          if current is None:
+              return api(base_url, "POST", endpoint, api_key, desired)
+          if any(current.get(key) != value for key, value in desired.items()):
+              return api(base_url, "PUT", f"{endpoint}/{current['id']}", api_key,
+                         {**current, **desired})
+          return current
+
+      def ensure_quality_profile(base_url, api_key, name, qualities, format_scores=None):
+          format_scores = format_scores or {}
+          schema = api(base_url, "GET", "qualityprofile/schema", api_key)
+          # Flatten the default Web groups so each source can be ordered explicitly.
+          items = [item for entry in schema["items"] for item in (entry["items"] or [entry])]
+          by_quality = {item["quality"]["name"]: item["quality"] for item in items}
+          selected = set(qualities)
+          ordered = [quality for quality in by_quality if quality not in selected] + qualities
+          minimum_score = sum(format_scores.values())
+          profile = {
+              "name": name,
+              "upgradeAllowed": False,
+              "cutoff": by_quality[qualities[-1]]["id"],
+              "items": [
+                  {"quality": by_quality[quality], "items": [], "allowed": quality in selected}
+                  for quality in ordered
+              ],
+              "minFormatScore": minimum_score,
+              "cutoffFormatScore": minimum_score,
+              "minUpgradeFormatScore": 1,
+              "formatItems": [
+                  {**item, "score": format_scores.get(item["format"], 0)}
+                  for item in schema["formatItems"]
+              ],
+          }
+          if "language" in schema:
+              profile["language"] = {"id": -1, "name": "Any"}
+          profiles = api(base_url, "GET", "qualityprofile", api_key)
+          return save_named(base_url, api_key, "qualityprofile", profiles, profile)
+
+      def ensure_season_pack_format(api_key):
+          name = "Household Season Pack"
+          formats = api(sonarr_base_url, "GET", "customformat", api_key)
+          spec = {
+              "name": "Season Pack",
+              "implementation": "ReleaseTypeSpecification",
+              "negate": False,
+              "required": True,
+              # Value 3 is Sonarr's Season Pack release type.
+              "fields": [{"name": "value", "value": 3}],
+          }
+          desired = {"name": name, "includeCustomFormatWhenRenaming": False, "specifications": [spec]}
+          current = next((item for item in formats if item["name"] == name), None)
+          if current is None:
+              result = api(sonarr_base_url, "POST", "customformat", api_key, desired)
+              return result["id"]
+          endpoint = f"customformat/{current['id']}"
+          result = api(sonarr_base_url, "GET", endpoint, api_key)
+          saved_specs = [
+              {
+                  **{key: saved[key] for key in spec if key != "fields"},
+                  "fields": [{"name": field["name"], "value": field["value"]} for field in saved["fields"]],
+              }
+              for saved in result["specifications"]
+          ]
+          if result["includeCustomFormatWhenRenaming"] or saved_specs != [spec]:
+              api(sonarr_base_url, "PUT", endpoint, api_key, {**desired, "id": current["id"]})
+          return result["id"]
+
+      def ensure_root_folder(base_url, api_key, path):
+          folders = api(base_url, "GET", "rootfolder", api_key)
+          if not any(folder["path"].rstrip("/") == path for folder in folders):
+              api(base_url, "POST", "rootfolder", api_key, {"path": path})
+
+      def disable_indexer_automation(base_url, api_key):
+          for indexer in api(base_url, "GET", "indexer", api_key):
+              if indexer["enableRss"] or indexer["enableAutomaticSearch"]:
+                  api(base_url, "PUT", f"indexer/{indexer['id']}?forceSave=true", api_key,
+                      {**indexer, **interactive_search})
+
+      def ensure_seerr_server(api_key, service, port, root, profile, external_url, options):
+          endpoint = f"settings/{service}"
+          servers = api(seerr_base_url, "GET", endpoint, api_key)
+          standard_servers = [server for server in servers if not server.get("is4k")]
+          current = next((server for server in standard_servers if server["port"] == port), None)
+          if current is None:
+              current = next((server for server in standard_servers if server.get("isDefault")), None)
+          desired = {
+              "name": service.capitalize(),
+              **(current or {}),
+              **options,
+              "hostname": "127.0.0.1",
+              "port": port,
+              "useSsl": False,
+              "baseUrl": "",
+              "activeProfileId": profile["id"],
+              "activeProfileName": profile["name"],
+              "activeDirectory": root,
+              "isDefault": True,
+              "is4k": False,
+              "externalUrl": external_url,
+              "syncEnabled": True,
+              "preventSearch": True,
+          }
+          if current is None:
+              api(seerr_base_url, "POST", endpoint, api_key, desired)
+          elif desired != current:
+              desired.pop("id")
+              api(seerr_base_url, "PUT", f"{endpoint}/{current['id']}", api_key, desired)
+
       radarr_api_key = read_api_key(radarr_config)
       sonarr_api_key = read_api_key(sonarr_config)
       prowlarr_api_key = read_api_key(prowlarr_config)
@@ -2815,6 +2932,20 @@ in
           raise RuntimeError("Sonarr API key is empty")
       wait_for_radarr(radarr_api_key)
       wait_for_sonarr(sonarr_api_key)
+
+      if not prowlarr_api_key:
+          raise RuntimeError("Prowlarr API key is empty")
+      wait_for_prowlarr(prowlarr_api_key)
+      # This Prowlarr instance serves the household media apps. Keep existing
+      # profile assignments and seed thresholds, including the default profile.
+      sync_profiles_changed = False
+      for profile in api(prowlarr_base_url, "GET", "appProfile", prowlarr_api_key):
+          if any(profile.get(key) != value for key, value in interactive_search.items()):
+              api(prowlarr_base_url, "PUT", f"appProfile/{profile['id']}", prowlarr_api_key,
+                  {**profile, **interactive_search})
+              sync_profiles_changed = True
+      disable_indexer_automation(radarr_base_url, radarr_api_key)
+      disable_indexer_automation(sonarr_base_url, sonarr_api_key)
 
       radarr_download_clients = api("http://127.0.0.1:7878/api/v3", "GET", "downloadclient", radarr_api_key)
       if not any(client.get("implementation") == "QBittorrent" for client in radarr_download_clients):
@@ -2879,9 +3010,7 @@ in
           })
 
       if prowlarr_api_key:
-          wait_for_prowlarr(prowlarr_api_key)
           wait_for_flaresolverr()
-          prowlarr_base_url = "http://127.0.0.1:9696/api/v1"
 
           cloudflare_tag_id = ensure_tag(prowlarr_base_url, prowlarr_api_key, "cloudflare")
           indexer_proxies = api(
@@ -2966,36 +3095,54 @@ in
                   "tags": [],
               })
 
-      if jellyseerr_settings.exists():
-          settings = json.loads(jellyseerr_settings.read_text(encoding="utf-8"))
-          settings["radarr"] = [{
-              "id": 0,
-              "name": "Radarr",
-              "hostname": "127.0.0.1",
-              "port": 7878,
-              "apiKey": radarr_api_key,
-              "useSsl": False,
-              "baseUrl": "",
-              "activeProfileId": 6,
-              "activeProfileName": "HD - 720p/1080p",
-              "activeDirectory": "/srv/media/movies",
-              "isDefault": True,
-              "externalUrl": "https://movies.lab.adre.me",
-              "is4k": False,
-              "minimumAvailability": "released",
-              "tags": [],
-              "syncEnabled": True,
-              "preventSearch": False,
-              "tagRequests": False,
-          }]
-          jellyseerr_settings.write_text(
-              json.dumps(settings, indent=1, ensure_ascii=False) + "\n",
-              encoding="utf-8",
-          )
-          os.chown(jellyseerr_settings, 65534, 65534)
-      PY
+      if sync_profiles_changed:
+          api(prowlarr_base_url, "POST", "command", prowlarr_api_key,
+              {"name": "ApplicationIndexerSync", "forceSync": True})
 
-      systemctl try-restart seerr.service
+      standard_definition = ["SDTV", "WEBRip-480p", "WEBDL-480p", "DVD", "Bluray-480p", "Bluray-576p"]
+      hd_720p = ["HDTV-720p", "WEBRip-720p", "Bluray-720p", "WEBDL-720p"]
+      hd_1080p = ["HDTV-1080p", "WEBRip-1080p", "Bluray-1080p", "WEBDL-1080p"]
+      movie_profile = ensure_quality_profile(
+          radarr_base_url, radarr_api_key, "Household Movies 1080p",
+          standard_definition + hd_720p + hd_1080p,
+      )
+      ensure_quality_profile(
+          radarr_base_url, radarr_api_key, "Household Movies 4K",
+          ["WEBRip-2160p", "Bluray-2160p", "WEBDL-2160p"],
+      )
+      season_pack_id = ensure_season_pack_format(sonarr_api_key)
+      tv_profile = ensure_quality_profile(
+          sonarr_base_url, sonarr_api_key, "Household TV Season Packs",
+          standard_definition + hd_720p, {season_pack_id: 100},
+      )
+      ensure_root_folder(radarr_base_url, radarr_api_key, "/srv/media/movies")
+      ensure_root_folder(sonarr_base_url, sonarr_api_key, "/srv/media/tv")
+
+      for _ in range(60):
+          try:
+              status = api(seerr_base_url, "GET", "settings/public", "")
+              break
+          except OSError:
+              time.sleep(1)
+      else:
+          raise RuntimeError("Timed out waiting for Seerr API")
+
+      if not status["initialized"]:
+          print("Finish Seerr setup, then restart media-stack-config.service to link the apps.")
+      else:
+          seerr_api_key = json.loads(jellyseerr_settings.read_text(encoding="utf-8"))["main"]["apiKey"]
+          ensure_seerr_server(
+              seerr_api_key, "radarr", 7878, "/srv/media/movies", movie_profile,
+              "https://movies.${domain}", {"apiKey": radarr_api_key, "minimumAvailability": "released"},
+          )
+          ensure_seerr_server(
+              seerr_api_key, "sonarr", 8989, "/srv/media/tv", tv_profile,
+              "https://tv.${domain}", {"apiKey": sonarr_api_key, "enableSeasonFolders": True},
+          )
+          main = api(seerr_base_url, "GET", "settings/main", seerr_api_key)
+          if not main.get("partialRequestsEnabled"):
+              api(seerr_base_url, "POST", "settings/main", seerr_api_key, {"partialRequestsEnabled": True})
+      PY
     '';
   };
 
