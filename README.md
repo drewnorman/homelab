@@ -275,6 +275,12 @@ private operational notes. Administrator credentials are encrypted separately
 from the RTSP accounts Frigate needs. The [public RTSP trial summary](docs/thingino-rtsp-stability-2026-10-31.md)
 records the diagnostic approach without device-level measurements.
 
+Set `frigate.panV2` in `.secrets/household-network.json` to the Pan v2's
+verified DHCP reservation before deploying. The Pan v2 uses the same two H.264
+streams as the v3 cameras, with manual pan and tilt through Frigate's ONVIF
+controls. Use URL-safe characters for its RTSP/ONVIF account so go2rtc and
+ONVIF can use the same credentials.
+
 After flashing each Thingino Wyze v3 camera:
 
 1. Give it a stable address using the active DHCP service or a static camera
@@ -316,7 +322,7 @@ not start if the external SSD is not mounted. Its configuration and database
 stay under `/var/lib/frigate/config` on the VM disk. Exported clips are not
 removed by the three-day retention policy.
 
-Check the service and resource use after both cameras are active:
+Check the service and resource use after all cameras are active:
 
 ```sh
 ssh "root@$LAB_CORE_HOST" 'systemctl status podman-frigate --no-pager; podman stats --no-stream frigate'
@@ -331,7 +337,7 @@ service is required.
 #### Home Assistant camera integration
 
 `lab-core` runs an authenticated Mosquitto broker on TCP port `1883` for
-Home Assistant, Frigate, and the two Thingino cameras. Each client has its own
+Home Assistant, Frigate, and the Thingino cameras. Each client has its own
 password in `nix/secrets/mqtt.yaml`. The broker has no nginx route. Frigate's
 MQTT settings are tracked in `nix/assets/frigate/config.yml`; its RTSP restream
 is mapped only to host loopback on port 8554 for Home Assistant live views.
@@ -354,7 +360,7 @@ configured. On a fresh Home Assistant data directory, recreate them as follows:
    describes the discovery entities and commands.
 3. In Home Assistant, add the **Frigate** integration with
    `http://127.0.0.1:8971` as its URL. Its packaged component is installed by
-   NixOS, so HACS is not required. Confirm both cameras show live video, object
+   NixOS, so HACS is not required. Confirm all cameras show live video, object
    events, and recordings. Thingino's discovered devices provide motion and
    hardware controls.
 

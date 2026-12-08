@@ -618,10 +618,17 @@ let
     '';
   };
 
+  # Keep Frigate's broker access scoped to its address on the default Podman bridge.
+  frigateContainerIp = "10.88.255.254";
   frigateConfig = pkgs.writeText "frigate-config.yml" (
     lib.replaceStrings
-      [ "@MQTT_HOST@" "@CAMERA_1_HOST@" "@CAMERA_2_HOST@" ]
-      [ hostMeta.ip hostMeta.frigate.camera1 hostMeta.frigate.camera2 ]
+      [ "@MQTT_HOST@" "@CAMERA_1_HOST@" "@CAMERA_2_HOST@" "@PAN_V2_HOST@" ]
+      [
+        hostMeta.ip
+        hostMeta.frigate.camera1
+        hostMeta.frigate.camera2
+        (hostMeta.frigate.panV2 or (throw "Set frigate.panV2 to the Pan v2 DHCP reservation in the household network configuration."))
+      ]
       (builtins.readFile ../../assets/frigate/config.yml)
   );
   frigatePrepare = pkgs.writeShellApplication {
@@ -998,6 +1005,9 @@ in
   networking.firewall.interfaces.${hostMeta.networkInterface}.allowedTCPPorts = [ 1883 ];
   networking.firewall.allowedUDPPorts = [ 53 ];
   networking.firewall.extraCommands = ''
+    iptables -w -A nixos-fw -i podman0 \
+      -s ${lib.escapeShellArg frigateContainerIp} -d ${lib.escapeShellArg hostMeta.ip} \
+      -p tcp --dport 1883 -j nixos-fw-accept
     iptables -w -A nixos-fw -i ${lib.escapeShellArg hostMeta.networkInterface} \
       -s ${lib.escapeShellArg config.networking.defaultGateway.address} -d ${lib.escapeShellArg hostMeta.ip} \
       -p tcp --dport ${toString syslogPort} -j nixos-fw-accept
@@ -1246,6 +1256,18 @@ in
     mode = "0400";
     restartUnits = [ "podman-frigate.service" ];
   };
+  sops.secrets.frigate-pan-v2-rtsp-user = {
+    sopsFile = ../../secrets/frigate.yaml;
+    owner = "root";
+    mode = "0400";
+    restartUnits = [ "podman-frigate.service" ];
+  };
+  sops.secrets.frigate-pan-v2-rtsp-password = {
+    sopsFile = ../../secrets/frigate.yaml;
+    owner = "root";
+    mode = "0400";
+    restartUnits = [ "podman-frigate.service" ];
+  };
   sops.secrets.mqtt-home-assistant-password = {
     sopsFile = ../../secrets/mqtt.yaml;
     owner = "root";
@@ -1270,6 +1292,12 @@ in
     mode = "0400";
     restartUnits = [ "mosquitto.service" ];
   };
+  sops.secrets.mqtt-pan-v2-password = {
+    sopsFile = ../../secrets/mqtt.yaml;
+    owner = "root";
+    mode = "0400";
+    restartUnits = [ "mosquitto.service" ];
+  };
   sops.templates."frigate.env" = {
     owner = "root";
     mode = "0400";
@@ -1278,6 +1306,8 @@ in
       FRIGATE_CAM1_RTSP_PASSWORD=${config.sops.placeholder.frigate-cam1-rtsp-password}
       FRIGATE_CAM2_RTSP_USER=${config.sops.placeholder.frigate-cam2-rtsp-user}
       FRIGATE_CAM2_RTSP_PASSWORD=${config.sops.placeholder.frigate-cam2-rtsp-password}
+      FRIGATE_PAN_V2_RTSP_USER=${config.sops.placeholder.frigate-pan-v2-rtsp-user}
+      FRIGATE_PAN_V2_RTSP_PASSWORD=${config.sops.placeholder.frigate-pan-v2-rtsp-password}
       FRIGATE_MQTT_PASSWORD=${config.sops.placeholder.mqtt-frigate-password}
     '';
   };
@@ -1350,6 +1380,10 @@ in
           passwordFile = config.sops.secrets.mqtt-cam2-password.path;
           acl = [ "readwrite homeassistant/#" "readwrite cameras/#" ];
         };
+        pan_v2_1 = {
+          passwordFile = config.sops.secrets.mqtt-pan-v2-password.path;
+          acl = [ "readwrite homeassistant/#" "readwrite cameras/#" ];
+        };
       };
       settings.allow_anonymous = false;
     }];
@@ -1398,6 +1432,7 @@ in
         ];
       };
       mobile_app = {};
+      stream = {};
       lovelace.dashboards."household-status" = {
         mode = "yaml";
         filename = "household-status.yaml";
@@ -1837,6 +1872,8 @@ in
     ];
     environment.TZ = config.time.timeZone;
     extraOptions = [
+      "--network=podman"
+      "--ip=${frigateContainerIp}"
       "--shm-size=512m"
       "--tmpfs=/tmp/cache:rw,size=1g"
       "--security-opt=no-new-privileges"
