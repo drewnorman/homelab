@@ -66,6 +66,10 @@ go2rtc:
       - rtsp://{FRIGATE_CAM2_RTSP_USER}:{FRIGATE_CAM2_RTSP_PASSWORD}@@CAMERA_2_HOST@:554/ch0
     thingino_cam_2_sub:
       - rtsp://{FRIGATE_CAM2_RTSP_USER}:{FRIGATE_CAM2_RTSP_PASSWORD}@@CAMERA_2_HOST@:554/ch1
+    pan_v2_1:
+      - rtsp://{FRIGATE_PAN_V2_RTSP_USER}:{FRIGATE_PAN_V2_RTSP_PASSWORD}@@PAN_V2_HOST@:554/ch0
+    pan_v2_1_sub:
+      - rtsp://{FRIGATE_PAN_V2_RTSP_USER}:{FRIGATE_PAN_V2_RTSP_PASSWORD}@@PAN_V2_HOST@:554/ch1
 
 # Enable each camera after replacing its encrypted credentials in
 # nix/secrets/frigate.yaml and verifying both Thingino RTSP streams use H.264.
@@ -94,3 +98,22 @@ cameras:
           input_args: preset-rtsp-restream
           roles:
             - detect
+  pan_v2_1:
+    enabled: true
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/pan_v2_1
+          input_args: preset-rtsp-restream
+          roles:
+            - record
+        - path: rtsp://127.0.0.1:8554/pan_v2_1_sub
+          input_args: preset-rtsp-restream
+          roles:
+            - detect
+    onvif:
+      host: '@PAN_V2_HOST@'
+      port: 80
+      user: '{FRIGATE_PAN_V2_RTSP_USER}'
+      password: '{FRIGATE_PAN_V2_RTSP_PASSWORD}'
+      autotracking:
+        enabled: false
