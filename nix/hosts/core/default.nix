@@ -90,48 +90,16 @@ let
     aiGateway   = "127.0.0.1:8084";
   };
 
-  openWebuiVersion = "0.9.5";
+  openWebuiVersion = "0.14.0";
   openWebuiImage =
-    "ghcr.io/open-webui/open-webui:v${openWebuiVersion}@sha256:e045bde3b004cc7f8c319412345eb56c87ea6ac57031534a31ca37ad5424beb3";
+    "ghcr.io/open-webui/open-webui:v${openWebuiVersion}@sha256:91698f9fdb11b70a07db780f95a1d4dd06ffdfa36a0830424bb0ff4312e12c10";
+  gmailSecrets = ../../secrets/open-webui-gmail.yaml;
+  gmailEnabled = builtins.pathExists gmailSecrets;
   openaiPolicyGateway = pkgs.writers.writePython3Bin "openai-policy-gateway" {
     flakeIgnore = [ "E501" ];
   }
     (lib.removePrefix "#!/usr/bin/env python3\n"
       (builtins.readFile ../../modules/openai-policy-gateway.py));
-  openWebuiEntrypoint = pkgs.writeText "open-webui-entrypoint" ''
-      set -euo pipefail
-
-      python3 - <<'PY'
-      from pathlib import Path
-
-      path = Path("/app/backend/open_webui/config.py")
-      source = path.read_text(encoding="utf-8")
-      old = """OPENAI_API_CONFIGS = PersistentConfig(
-          'OPENAI_API_CONFIGS',
-          'openai.api_configs',
-          {},
-      )"""
-      new = """OPENAI_API_CONFIGS = PersistentConfig(
-          'OPENAI_API_CONFIGS',
-          'openai.api_configs',
-          {
-              "0": {
-                  "enable": True,
-                  "api_type": "responses",
-                  "connection_type": "external",
-                  "model_ids": [],
-              }
-          },
-      )"""
-      if old not in source and new not in source:
-          raise SystemExit("unsupported Open WebUI config.py; refusing to start")
-      if old in source:
-          path.write_text(source.replace(old, new, 1), encoding="utf-8")
-      PY
-
-      exec bash /app/backend/start.sh
-  '';
-
   yaml = pkgs.formats.yaml { };
   dashyCustomCss = ''
     :root {
@@ -1225,11 +1193,22 @@ in
     mode = "0400";
     restartUnits = [ "podman-open-webui.service" ];
   };
+  sops.secrets.gmail-mcp-client-id = lib.mkIf gmailEnabled {
+    sopsFile = gmailSecrets;
+    restartUnits = [ "podman-open-webui.service" ];
+  };
+  sops.secrets.gmail-mcp-client-secret = lib.mkIf gmailEnabled {
+    sopsFile = gmailSecrets;
+    restartUnits = [ "podman-open-webui.service" ];
+  };
   sops.templates."open-webui.env" = {
     owner = "root";
     mode = "0400";
     content = ''
       WEBUI_SECRET_KEY=${config.sops.placeholder.open-webui-secret-key}
+    '' + lib.optionalString gmailEnabled ''
+      GMAIL_MCP_CLIENT_ID=${config.sops.placeholder.gmail-mcp-client-id}
+      GMAIL_MCP_CLIENT_SECRET=${config.sops.placeholder.gmail-mcp-client-secret}
     '';
   };
   sops.secrets.frigate-cam1-rtsp-user = {
@@ -1321,6 +1300,7 @@ in
       LISTEN_HOST = "127.0.0.1";
       LISTEN_PORT = "8084";
       OPENAI_API_KEY_FILE = config.sops.secrets.openai-api-key.path;
+      ENABLE_GMAIL = lib.boolToString gmailEnabled;
     };
     serviceConfig = {
       Type = "simple";
@@ -1888,7 +1868,7 @@ in
   };
   virtualisation.oci-containers.containers.open-webui = {
     image = openWebuiImage;
-    cmd = [ "bash" "/open-webui-entrypoint" ];
+    cmd = lib.optionals gmailEnabled [ "python3" "/open-webui-gmail.py" ];
     dependsOn = [];
     environmentFiles = [ config.sops.templates."open-webui.env".path ];
     environment = {
@@ -1901,7 +1881,8 @@ in
           id = "ai-cost-notice";
           type = "info";
           title = "Usage and privacy";
-          content = "Prompts, conversation context, attachments, search queries, and retrieved public content may be sent to OpenAI. Reasoning tokens and retrieved web content are billed. OpenAI's project dashboard is the authoritative dollar total.";
+          content = "Prompts, conversation context, attachments, search queries, and retrieved public content may be sent to OpenAI. Reasoning tokens and retrieved web content are billed. OpenAI's project dashboard is the authoritative dollar total."
+            + lib.optionalString gmailEnabled " When you connect Gmail, Homelab AI can search and read your mail in chat. Relevant excerpts may be sent to OpenAI and saved in chat history.";
           dismissible = true;
           timestamp = 0;
         }
@@ -1918,13 +1899,25 @@ in
       ENABLE_OPENAI_API = "true";
       OPENAI_API_BASE_URL = "http://${local.aiGateway}/v1";
       OPENAI_API_KEY = "policy-gateway";
+      OPENAI_API_CONFIGS = builtins.toJSON {
+        "0" = {
+          enable = true;
+          api_type = "responses";
+          connection_type = "external";
+          model_ids = [];
+        };
+      };
       DEFAULT_MODELS = "economy";
       ENABLE_WEB_SEARCH = "false";
       ENABLE_IMAGE_GENERATION = "false";
       ENABLE_CODE_EXECUTION = "false";
       ENABLE_CODE_INTERPRETER = "false";
-      ENABLE_DIRECT_CONNECTIONS = "false";
       ENABLE_API_KEYS = "false";
+      ENABLE_TOOLS = "false";
+      ENABLE_FUNCTIONS = "false";
+      ENABLE_TOOL_SERVERS = lib.boolToString gmailEnabled;
+      ENABLE_AUTOMATIONS = "false";
+      CHAT_RESPONSE_MAX_TOOL_CALL_ITERATIONS = "8";
       ENABLE_OPENAI_API_PASSTHROUGH = "false";
       BYPASS_MODEL_ACCESS_CONTROL = "true";
       ENABLE_EVALUATION_ARENA_MODELS = "false";
@@ -1940,7 +1933,6 @@ in
       USER_PERMISSIONS_FEATURES_WEB_SEARCH = "false";
       USER_PERMISSIONS_FEATURES_IMAGE_GENERATION = "false";
       USER_PERMISSIONS_FEATURES_CODE_INTERPRETER = "false";
-      USER_PERMISSIONS_FEATURES_DIRECT_TOOL_SERVERS = "false";
       ENABLE_RESPONSES_API_STATEFUL = "false";
       RAG_EMBEDDING_ENGINE = "openai";
       BYPASS_EMBEDDING_AND_RETRIEVAL = "true";
@@ -1957,9 +1949,10 @@ in
       "--security-opt=no-new-privileges"
     ];
     volumes = [
-      "${openWebuiEntrypoint}:/open-webui-entrypoint:ro"
       "/var/lib/open-webui:/app/backend/data"
       "/etc/localtime:/etc/localtime:ro"
+    ] ++ lib.optionals gmailEnabled [
+      "${../../modules/open-webui-gmail.py}:/open-webui-gmail.py:ro"
     ];
   };
   systemd.services.podman-open-webui = {

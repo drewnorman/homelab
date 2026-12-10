@@ -145,13 +145,22 @@
       checks = lib.recursiveUpdate (builtins.mapAttrs
         (_system: deployLib: deployLib.deployChecks self.deploy)
         deploy-rs.lib) {
-          ${system}.jellyfin-ldap-config = pkgs.runCommand "jellyfin-ldap-config-test" {
-            nativeBuildInputs = [ pkgs.python3 ];
-          } ''
-            JELLYFIN_LDAP_CONFIG_MODULE=${./modules/jellyfin-ldap-config.py} \
-              python3 ${./modules/test-jellyfin-ldap-config.py}
-            touch $out
-          '';
+          ${system} = {
+            jellyfin-ldap-config = pkgs.runCommand "jellyfin-ldap-config-test" {
+              nativeBuildInputs = [ pkgs.python3 ];
+            } ''
+              JELLYFIN_LDAP_CONFIG_MODULE=${./modules/jellyfin-ldap-config.py} \
+                python3 ${./modules/test-jellyfin-ldap-config.py}
+              touch $out
+            '';
+            openai-policy-gateway = pkgs.runCommand "openai-policy-gateway-test" {
+              nativeBuildInputs = [ pkgs.python3 ];
+            } ''
+              OPENAI_POLICY_GATEWAY_MODULE=${./modules/openai-policy-gateway.py} \
+                python3 ${./modules/test-openai-policy-gateway.py}
+              touch $out
+            '';
+          };
         };
     };
 }

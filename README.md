@@ -237,6 +237,40 @@ The app-native names such as `adguard.lab.adre.me`, `jellyfin.lab.adre.me`, `jel
 `assistant.lab.adre.me` redirects to the canonical Home Assistant URL.
 Both names currently use the Authelia gate.
 
+### Gmail in Homelab AI
+
+The Gmail connector uses Google's Gmail MCP server to search and read threads
+with each user's own Google authorization. Connect once in **+ → Tools → Gmail**,
+then ask about your email in any chat. **Disconnect OAuth** in the same menu
+stops future Gmail access. Excerpts used to answer a question go to OpenAI and
+can remain in saved chats after disconnecting.
+
+To enable the connector, set up a Google Cloud project with the Gmail API and
+Gmail MCP API. Create a multi-user OAuth web client, select **Use this client
+for an AI-powered agent**, and request only `gmail.readonly`. Register
+`https://ai.lab.adre.me/oauth/clients/mcp:gmail/callback` as the authorized
+redirect URI. For a pilot with personal Gmail accounts, add those accounts as
+External test users. Google expires External Testing refresh tokens after seven
+days. See [Google's Gmail MCP setup](https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server)
+and [Google's refresh token limits](https://developers.google.com/identity/protocols/oauth2/#expiration).
+
+From `nix/`, create `secrets/open-webui-gmail.yaml` with `sops` and add these
+keys in the editor. Include only the encrypted file in the deployment checkout.
+The connector is disabled when the file is absent.
+
+```yaml
+gmail-mcp-client-id: "Google OAuth web client ID"
+gmail-mcp-client-secret: "Google OAuth web client secret"
+```
+
+Back up `/var/lib/open-webui` with the service stopped before upgrading Open
+WebUI, and retain the existing `open-webui-secret-key`. The upgrade can migrate
+the database. If it needs to be rolled back, stop the service and restore the
+pre-upgrade backup before starting the previous image. After deployment, connect
+two Homelab AI users to separate mailboxes and verify that each can find only
+their own test messages. Check ordinary web research and disconnect one user
+to confirm the other user's Gmail access still works.
+
 ### Household network
 
 OPNsense routes and filters traffic between the Management, Trusted, IoT, and
