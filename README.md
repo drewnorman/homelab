@@ -427,6 +427,21 @@ Dashy is the default portal at `https://lab.example.org`. nginx guards the porta
 
 The provisioned Grafana dashboards cover homelab overview, host health, service health, and storage/media state. Prometheus checks node exporter, failed systemd units, key filesystem usage, read-only filesystems, public service endpoints, response latency, and TLS expiry.
 
+On **Host Health**, compare **Memory Pressure (Full Stalls)** with the two
+service memory charts. The first adds anonymous memory and shared memory
+(including tmpfs). The second shows the full cgroup charge including file
+cache and kernel memory. The FFmpeg line estimates anonymous RSS across
+Frigate's FFmpeg processes and overlaps the Frigate total. Do not add it
+to the service totals.
+
+The unprivileged `homelab-memory.timer` samples every 30 seconds. The
+existing node exporter reads `/run/prometheus-node-exporter/memory.prom`. Service
+names stay stable across Podman restarts. Stopped services drop out at the
+next sample. To check for stale data, query
+`time() - node_textfile_mtime_seconds{file="/run/prometheus-node-exporter/memory.prom"}`
+in Prometheus and inspect `journalctl -u homelab-memory` if the sample
+is more than two minutes old.
+
 Open **Network Overview** from Homelab Overview for the gateway, switch, and AP
 dashboards. The wired checks from `lab-core` measure the gateway's TCP DNS
 listener, two public IPv4 targets, and local and public DNS answers. The

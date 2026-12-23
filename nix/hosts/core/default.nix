@@ -917,9 +917,23 @@ let
         (mkPanel 1 "timeseries" "CPU Busy" { h = 8; w = 12; x = 0; y = 0; } "100 * (1 - avg(rate(node_cpu_seconds_total{job=\"node\",mode=\"idle\",host=\"core\"}[5m])))" { fieldConfig.defaults.unit = "percent"; })
         (mkPanel 2 "timeseries" "Memory Used" { h = 8; w = 12; x = 12; y = 0; } "100 * (1 - (node_memory_MemAvailable_bytes{job=\"node\",host=\"core\"} / node_memory_MemTotal_bytes{job=\"node\",host=\"core\"}))" { fieldConfig.defaults.unit = "percent"; })
         (mkPanel 3 "timeseries" "Load Average" { h = 8; w = 12; x = 0; y = 8; } "node_load1{job=\"node\",host=\"core\"}" {})
-        (mkPanel 4 "timeseries" "Swap Used" { h = 8; w = 12; x = 12; y = 8; } "100 * (1 - (node_memory_SwapFree_bytes{job=\"node\",host=\"core\"} / node_memory_SwapTotal_bytes{job=\"node\",host=\"core\"}))" { fieldConfig.defaults.unit = "percent"; })
+        (mkPanel 4 "timeseries" "Memory Pressure (Full Stalls)" { h = 8; w = 12; x = 12; y = 8; } "rate(node_pressure_memory_stalled_seconds_total{job=\"node\",host=\"core\"}[5m])" { fieldConfig.defaults.unit = "percentunit"; })
         (mkPanel 5 "timeseries" "Disk IO Time" { h = 8; w = 12; x = 0; y = 16; } "rate(node_disk_io_time_seconds_total{job=\"node\",host=\"core\"}[5m])" { fieldConfig.defaults.unit = "percentunit"; })
         (mkPanel 6 "timeseries" "Network Throughput" { h = 8; w = 12; x = 12; y = 16; } "rate(node_network_receive_bytes_total{job=\"node\",host=\"core\",device!~\"lo|veth.*|docker.*|br-.*\"}[5m]) + rate(node_network_transmit_bytes_total{job=\"node\",host=\"core\",device!~\"lo|veth.*|docker.*|br-.*\"}[5m])" { fieldConfig.defaults.unit = "Bps"; })
+        (mkPanel 7 "timeseries" "Service Memory (Anonymous + Shared)" { h = 10; w = 24; x = 0; y = 24; } "" {
+          fieldConfig.defaults.unit = "bytes";
+          description = "Excludes disk cache. The FFmpeg line is a subset of Frigate, measured from process RSS.";
+          targets = [
+            { refId = "A"; legendFormat = "{{service}}"; expr = ''sum by (service) (homelab_service_memory_bytes{job="node",host="core",kind=~"anon|shmem"})''; }
+            { refId = "B"; legendFormat = "frigate / FFmpeg (anonymous)"; expr = ''homelab_frigate_ffmpeg_anonymous_bytes{job="node",host="core"}''; }
+          ];
+        })
+        (mkPanel 8 "timeseries" "Service Memory (Including Cache)" { h = 10; w = 24; x = 0; y = 34; } "" {
+          fieldConfig.defaults.unit = "bytes";
+          targets = [
+            { refId = "A"; legendFormat = "{{service}}"; expr = ''homelab_service_memory_current_bytes{job="node",host="core"}''; }
+          ];
+        })
       ] {};
     }
     {
@@ -943,6 +957,8 @@ let
   ] ++ networkMonitoring.dashboards);
 in
 {
+  imports = [ ../../modules/service-memory.nix ];
+
   # Use the gateway resolver for local and public names.
   networking.nameservers = lib.mkForce [ hostMeta.gateway ];
   # Keep MQTT on the LAN for cameras and Home Assistant; tailnet clients use
