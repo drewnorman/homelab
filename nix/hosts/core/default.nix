@@ -517,28 +517,6 @@ let
   };
 
   mediaGroup = 1000;
-  bazarrPackage = pkgs.bazarr.overrideAttrs (_old: rec {
-    version = "1.5.6";
-    src = pkgs.fetchzip {
-      url = "https://github.com/morpheus65535/bazarr/releases/download/v${version}/bazarr.zip";
-      hash = "sha256-S3idNH9Wm9f6aNj69dERmeks1rLvUeQJYFebXa5cWQo=";
-      stripRoot = false;
-    };
-    buildInputs = [
-      (pkgs.python3.withPackages (ps: [
-        ps.lxml
-        ps.numpy
-        ps.gevent
-        ps.gevent-websocket
-        ps.pillow
-        ps.setuptools
-        ps.psycopg2
-        ps.webrtcvad
-      ]))
-      pkgs.unar
-      pkgs.ffmpeg
-    ];
-  });
 
   externalStorage = {
     enable = true;
@@ -3200,7 +3178,7 @@ in
     '';
   };
 
-  services.bazarr = { enable = true; package = bazarrPackage; openFirewall = false; };
+  services.bazarr = { enable = true; openFirewall = false; };
   systemd.services.bazarr = {
     serviceConfig.UMask = lib.mkForce "0002";
     unitConfig.RequiresMountsFor = [ "/srv/media" ];
