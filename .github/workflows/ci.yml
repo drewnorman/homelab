@@ -69,14 +69,11 @@ jobs:
       - name: tofu fmt
         run: tofu fmt -check -recursive terraform
 
-      - name: tofu init (homelab)
-        run: tofu -chdir=terraform init -backend=false
-
-      - name: tofu validate (homelab)
-        run: tofu -chdir=terraform validate
-
-      - name: tofu init (OpenAI)
-        run: tofu -chdir=terraform/openai init -backend=false
-
-      - name: tofu validate (OpenAI)
-        run: tofu -chdir=terraform/openai validate
+      - name: Validate OpenTofu roots with locked providers
+        run: |
+          set -euo pipefail
+          for root in terraform terraform/openai terraform/youtube; do
+            echo "Validating $root"
+            tofu -chdir="$root" init -backend=false -input=false -lockfile=readonly
+            tofu -chdir="$root" validate
+          done
