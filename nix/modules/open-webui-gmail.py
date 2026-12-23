@@ -65,16 +65,16 @@ def gmail_connection(env):
 
 def enable_linked_gmail_in_chat(path):
     source = path.read_text(encoding="utf-8")
-    anchor = "        tool_ids = metadata.get('tool_ids', None)\n        log.debug('tool_ids=%r', tool_ids)"
-    updated = """        tool_ids = metadata.get('tool_ids', None)
-        if (
+    # Inject after routed defaults, inside the upstream payload_tools is None guard.
+    anchor = "        log.debug('tool_ids=%r', tool_ids)\n\n        tools_dict = {}"
+    updated = """        if (
             metadata.get('session_id')
             and metadata.get('params', {}).get('function_calling') != 'legacy'
             and 'server:mcp:gmail' not in (tool_ids or [])
             and await request.app.state.oauth_client_manager.get_oauth_token(user.id, 'mcp:gmail')
         ):
             tool_ids = [*(tool_ids or []), 'server:mcp:gmail']
-        log.debug('tool_ids=%r', tool_ids)"""
+""" + anchor
     if updated in source:
         return
     if source.count(anchor) != 1:

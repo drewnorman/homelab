@@ -90,9 +90,9 @@ let
     aiGateway   = "127.0.0.1:8084";
   };
 
-  openWebuiVersion = "0.14.0";
+  openWebuiVersion = "0.14.3";
   openWebuiImage =
-    "ghcr.io/open-webui/open-webui:v${openWebuiVersion}@sha256:91698f9fdb11b70a07db780f95a1d4dd06ffdfa36a0830424bb0ff4312e12c10";
+    "ghcr.io/open-webui/open-webui:v${openWebuiVersion}@sha256:49abb55aed2a250949a39c37078a997b8ab3df6a4dee1affc3e52f706349d076";
   gmailSecrets = ../../secrets/open-webui-gmail.yaml;
   gmailEnabled = builtins.pathExists gmailSecrets;
   openaiPolicyGateway = pkgs.writers.writePython3Bin "openai-policy-gateway" {
