@@ -15,16 +15,9 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-
-    nixos-generators = {
-      url = "github:nix-community/nixos-generators";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    impermanence.url = "github:nix-community/impermanence";
   };
 
-  outputs = { self, nixpkgs, nixpkgs-jellyfin, deploy-rs, sops-nix, nixos-generators, impermanence, ... }:
+  outputs = { self, nixpkgs, nixpkgs-jellyfin, deploy-rs, sops-nix, ... }:
     let
       system = "x86_64-linux";
       lib    = nixpkgs.lib;
@@ -113,13 +106,10 @@
       };
 
       packages.${system} = {
-        proxmox-template = nixos-generators.nixosGenerate {
+        proxmox-template = (lib.nixosSystem {
           inherit system;
-          format = "proxmox";
-          modules = [
-            ./images/proxmox-template.nix
-          ];
-        };
+          modules = [ ./images/proxmox-template.nix ];
+        }).config.system.build.images.proxmox;
 
         # Use the nixpkgs build so the deploy CLI comes from cache.nixos.org.
         # Keep the deploy-rs input above for its activation library and checks.
