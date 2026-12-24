@@ -31,8 +31,9 @@ network access. With no existing OpenTofu CLI configuration or cache override,
 validation caches providers under `$XDG_CACHE_HOME/homelab/providers`
 (default `~/.cache/homelab/providers`). Backend data stays temporary.
 
-[CI](../.github/workflows/ci.yml) checks commit subjects, the checked-out
-files, regression tests, formatting, the guest build and OpenTofu. Manual
+[CI](../.github/workflows/ci.yml) checks author and committer noreply addresses,
+commit subjects, the checked-out files, regression tests, formatting, the
+guest build and OpenTofu. Each push to `master` gets its own run. Manual
 runs check commits relative to `origin/master` on feature branches. On
 `master` they check the latest update since the first parent, including
 merged commits. Run publication checks locally before sharing a branch.
