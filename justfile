@@ -1,6 +1,8 @@
 set dotenv-load := false
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
+nixfmt := "git ls-files -z -- '*.nix' | nix shell -f scripts/pkgs.nix nixfmt -c xargs -0 -r nixfmt"
+
 # List the available commands.
 default:
     @just --list
@@ -13,7 +15,7 @@ install-hooks:
 check: test-commits check-guest check-tofu
 
 # Run the privacy and guest checks shared with CI.
-check-guest: check-privacy test-privacy test-operations check-nix
+check-guest: check-privacy test-privacy test-operations check-nix-fmt check-nix
 
 # Check a committed publication candidate without pushing or deploying.
 preflight base="origin/master": (check-commits base) (check-publish base) check test-build
@@ -30,13 +32,18 @@ test-build:
 check-tofu:
     bash scripts/check-tofu.sh
 
-# Format OpenTofu configuration.
+# Format tracked Nix and OpenTofu configuration.
 fmt:
+    {{nixfmt}} --verify
     bash scripts/check-tofu.sh fmt
 
-# Check OpenTofu formatting without editing files.
-check-fmt:
+# Check tracked Nix and OpenTofu formatting without editing files.
+check-fmt: check-nix-fmt
     bash scripts/check-tofu.sh check-fmt
+
+# Check Nix formatting with the formatter from the guest lockfile.
+check-nix-fmt:
+    {{nixfmt}} --check
 
 # Check staged content and tracked working files independently.
 check-privacy:
