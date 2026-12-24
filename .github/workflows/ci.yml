@@ -24,18 +24,27 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: check conventional commits
+      - name: Test the commit hook and history validator
+        run: bash tests/commits.sh
+
+      - name: Check conventional commits
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TIP_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
-          elif printf '%s' "${{ github.event.before }}" | grep -Eq '^0+$'; then
-            range="${{ github.sha }}"
-          else
-            range="${{ github.event.before }}..${{ github.sha }}"
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            if [[ $GITHUB_REF == refs/heads/master ]]; then
+              # A merge introduced everything since its first parent.
+              BASE_SHA=$(git rev-parse --verify -q "$TIP_SHA^1" || true)
+            else
+              BASE_SHA=origin/master
+            fi
           fi
-
+          range=$TIP_SHA
+          if [[ -n $BASE_SHA && ! $BASE_SHA =~ ^0+$ ]]; then
+            range="$BASE_SHA..$TIP_SHA"
+          fi
           scripts/check-conventional-commits.sh --range "$range"
 
   nix:
@@ -49,16 +58,8 @@ jobs:
 
       - uses: DeterminateSystems/magic-nix-cache-action@7a757cab7ee1211f45fdf169aa82f04b7296e697 # main
 
-      - name: Check tracked content and test privacy safeguards
-        run: |
-          nix shell -f scripts/privacy-tools.nix -c python3 -I scripts/check-privacy.py
-          nix shell -f scripts/privacy-tools.nix -c python3 -I tests/privacy.py
-
-      - name: nix flake check
-        run: nix flake check ./nix
-
-      - name: build core system closure
-        run: nix build ./nix#nixosConfigurations.core.config.system.build.toplevel
+      - name: Check privacy, run flake checks and build the public guest
+        run: nix shell -f scripts/pkgs.nix just -c just check-guest test-build
 
   opentofu:
     name: opentofu
@@ -71,14 +72,5 @@ jobs:
         with:
           tofu_wrapper: false
 
-      - name: tofu fmt
-        run: tofu fmt -check -recursive terraform
-
-      - name: Validate OpenTofu roots with locked providers
-        run: |
-          set -euo pipefail
-          for root in terraform terraform/openai terraform/youtube; do
-            echo "Validating $root"
-            tofu -chdir="$root" init -backend=false -input=false -lockfile=readonly
-            tofu -chdir="$root" validate
-          done
+      - name: Check formatting and validate all OpenTofu roots with locked providers
+        run: bash scripts/check-tofu.sh
