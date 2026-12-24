@@ -13,7 +13,7 @@ install-hooks:
 check: test-commits check-guest check-tofu
 
 # Run the privacy and guest checks shared with CI.
-check-guest: check-privacy test-privacy check-nix
+check-guest: check-privacy test-privacy test-operations check-nix
 
 # Check a committed publication candidate without pushing or deploying.
 preflight base="origin/master": (check-commits base) (check-publish base) check test-build
@@ -57,3 +57,12 @@ test-privacy:
 # Exercise the commit hook and history validator in a temporary repository.
 test-commits:
     bash tests/commits.sh
+
+# Update selected guest inputs (default nixpkgs), check and compare without deploying.
+[positional-arguments]
+update-system *inputs:
+    bash scripts/update-system.sh "$@"
+
+# Test operator commands against disposable fixtures.
+test-operations:
+    bash tests/update-system.sh
