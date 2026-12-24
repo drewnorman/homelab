@@ -11,22 +11,44 @@ operation against the lab.
 
 ## Check a change
 
-Stage the intended files so Git-based flake evaluation and the privacy
-scanner include new files. These checks use the public examples and leave
-the running VM alone.
+Use a full Git checkout on x86_64 Linux with Bash, Just, Nix (flakes and
+nix-command enabled), jq, flock and OpenTofu. Run `just install-hooks` once per
+checkout. Recipes do not load `.env`. Stage new files so the Git-based flake,
+formatter and privacy scanner include them.
 
-```sh
-just check-privacy
-nix flake check ./nix
-nix build ./nix#nixosConfigurations.core.config.system.build.toplevel --no-link
-tofu fmt -check -recursive terraform
-```
+| Command | What it checks or changes |
+| --- | --- |
+| `just check` | Privacy, regression tests, formatting, flake checks and all three OpenTofu roots |
+| `just fmt` / `just check-fmt` | Format or check tracked Nix and OpenTofu sources, leaving private variable files alone |
+| `just check-guest` | Run the privacy, operator, Nix formatting and flake checks shared with CI |
+| `just check-nix` | Evaluate the flake and explicitly build every declared guest check |
+| `just check-tofu` | Initialize locked providers in temporary data directories with backends disabled, then validate each root |
+| `just test-build` | Build the public guest system without activating it or leaving a result link |
+| `just preflight` | [Review outgoing history](private-inputs.md#before-publication), run `check` and build the guest |
 
-[CI](../.github/workflows/ci.yml) also tests the privacy scanner and validates
-each OpenTofu root with locked providers and the backend disabled. Pushes
-and pull requests to `master` require Conventional Commit subjects. Enable
-the local hook with `git config core.hooksPath .githooks`. Follow the
-[publication checks](private-inputs.md#before-publication) before pushing.
+Checks use public examples. Provider installation and Nix builds may need
+network access. With no existing OpenTofu CLI configuration or cache override,
+validation caches providers under `$XDG_CACHE_HOME/homelab/providers`
+(default `~/.cache/homelab/providers`). Backend data stays temporary.
+
+[CI](../.github/workflows/ci.yml) checks commit subjects, the checked-out
+files, regression tests, formatting, the guest build and OpenTofu. Manual
+runs check commits relative to `origin/master` on feature branches. On
+`master` they check the latest update since the first parent, including
+merged commits. Run publication checks locally before sharing a branch.
+
+### Update guest inputs
+
+Start with a clean, tracked `nix/flake.lock`. Run `just update-system` to
+update only `nixpkgs`, or name root inputs such as
+`just update-system deploy-rs sops-nix`. The recipe builds the current public
+guest, generates a temporary candidate lockfile, runs all flake checks and
+compares the original and candidate guest closures. It installs the candidate
+only after validation succeeds and the tracked lockfile is still clean and
+unchanged. Failures leave the original file and any concurrent edits alone.
+Review
+`git diff -- nix/flake.lock` and the package changes before committing.
+Updating inputs never deploys to the VM.
 
 ## OpenTofu state
 
@@ -69,24 +91,34 @@ before confirming.
 
 Verify root SSH access with the provisioning key and confirm the
 [guest can decrypt its secrets](private-inputs.md#service-secrets).
-From `nix/`, choose **one** deploy app.
+From the repository root, choose **one** deployment route.
 
-| Connection | Command | SSH target |
-| --- | --- | --- |
-| LAN | `nix run .#deploy-core` | `ip` |
-| Tailscale | `nix run .#deploy-core-tailscale` | `tailscaleSshHost` |
+| Connection | Recipe | Equivalent from `nix/` | SSH target |
+| --- | --- | --- | --- |
+| LAN | `just deploy` | `nix run .#deploy-core` | `ip` |
+| Tailscale | `just deploy-tailscale` | `nix run .#deploy-core-tailscale` | `tailscaleSshHost` |
 
 Both commands activate the same system and may restart services. They read
 `../.secrets/household-network.json` and the adjacent `deployment.json`.
 Set `HOMELAB_NETWORK_CONFIG` to use a different network file. The wrapper
 uses Nix 2.30 with the packaged deploy-rs CLI and enables magic rollback.
 
-Set `LAB_CORE_HOST` to the VM address and check the result. Verify affected
-[services](services.md) from a client, including sign-in and data access.
+### Inspect the running guest
 
-```sh
-ssh "root@$LAB_CORE_HOST" 'systemctl --failed; findmnt -T /srv/media; findmnt -T /srv/downloads'
-```
+Set `LAB_CORE_HOST` to the guest SSH address and run `just doctor` before
+or after deployment. It requires a trusted SSH host key, noninteractive root
+access and the private network and deployment files. Diagnostics and
+deployment resolve relative `HOMELAB_NETWORK_CONFIG` paths from `nix/`
+and follow symlinks before looking for the adjacent `deployment.json`.
+
+The report includes the active system, generation, failed units, disk and
+inode usage, memory pressure, unhealthy containers, service health and firing
+Prometheus alerts. It verifies the external filesystem UUID and both bind
+mounts against the kernel mount table before inspecting disk usage. A missing
+or incorrect mount, failed probe or firing alert returns a nonzero exit code.
+Independent probes continue after an individual failure.
+Verify affected [services](services.md) from a client too, including sign-in
+and data access.
 
 ### Deploy with Podman
 

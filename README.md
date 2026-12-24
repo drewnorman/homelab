@@ -22,9 +22,10 @@ private deployment inputs and application data backed up outside Git.
 | Request media, manage downloads or replace the SSD | [Media and storage](docs/media.md) |
 | Manage Open WebUI, OpenAI access or Gmail | [Homelab AI](docs/ai.md) |
 
-From the repository root, run `just check-privacy` and `nix flake check ./nix`
-to check a change. The flake uses public examples by default. From `nix/`,
-**`nix run .#deploy-core` activates the private configuration on the VM.**
+Run `just` to list recipes and `just install-hooks` once per checkout.
+Use `just check` while editing and `just preflight` after committing.
+Both use public examples and leave the running VM alone.
+**`just deploy` activates the private configuration on the VM.**
 [Review the deployment steps](docs/deployment.md#deploy-lab-core) first.
 
 ## Where to make a change
