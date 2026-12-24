@@ -1,9 +1,9 @@
-{ config, pkgs, ... }:
+{ config, pkgs, coreSettings, ... }:
 
 let
-  inherit (import ./settings.nix) grafanaHealthUrl;
+  inherit (coreSettings) grafanaHealthUrl;
 
-  dashyConfig = import ./dashy-config.nix { inherit pkgs; };
+  dashyConfig = import ./dashy-config.nix { inherit pkgs coreSettings; };
 in
 {
   virtualisation.oci-containers.containers.dashy = {

@@ -1,9 +1,16 @@
-{ config, lib, ... }:
+{ config, lib, deployment, coreSettings, ... }:
 
 let
-  inherit (import ./settings.nix) domain baseDn customAutheliaLogin local;
+  inherit (coreSettings) domain baseDn customAutheliaLogin local;
 in
 {
+  assertions = [
+    {
+      assertion = deployment.users.primary.username != deployment.users.secondary.username;
+      message = "Use distinct usernames for the two household password slots.";
+    }
+  ];
+
   users.groups.lldap-secrets = {};
 
   sops.secrets.lldap-jwt-secret = {
@@ -71,23 +78,11 @@ in
         { name = "homelab_admins"; displayName = "Homelab Admins"; }
         { name = "media"; displayName = "Media Users"; }
         { name = "ai_users"; displayName = "Homelab AI Users"; }
+        { name = "ai_admins"; displayName = "Homelab AI Administrators"; }
       ];
-      users = [
-        {
-          username = "primary";
-          email = "primary@example.org";
-          displayName = "Primary User";
-          groups = [ "lldap_strict_readonly" "homelab_admins" "media" "ai_users" ];
-          passwordFile = config.sops.secrets."lldap-user-primary-password".path;
-        }
-        {
-          username = "secondary";
-          email = "secondary@${domain}";
-          displayName = "Secondary";
-          groups = [ "homelab_admins" "media" "ai_users" ];
-          passwordFile = config.sops.secrets."lldap-user-secondary-password".path;
-        }
-      ];
+      users = map (slot: deployment.users.${slot} // {
+        passwordFile = config.sops.secrets."lldap-user-${slot}-password".path;
+      }) [ "primary" "secondary" ];
     };
   };
 

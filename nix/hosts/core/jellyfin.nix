@@ -1,7 +1,7 @@
-{ config, lib, pkgs, pkgsJellyfin, ... }:
+{ config, lib, pkgs, pkgsJellyfin, coreSettings, ... }:
 
 let
-  inherit (import ./settings.nix) domain baseDn;
+  inherit (coreSettings) domain baseDn;
 
   jellyfinLdapPluginVersion = "22.0.0.0";
   jellyfinLdapPluginZip = pkgs.fetchurl {

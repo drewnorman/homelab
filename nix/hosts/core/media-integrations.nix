@@ -1,7 +1,7 @@
-{ pkgs, ... }:
+{ pkgs, coreSettings, ... }:
 
 let
-  inherit (import ./settings.nix) domain;
+  inherit (coreSettings) domain;
 in
 {
   systemd.services.media-stack-config = {

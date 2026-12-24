@@ -1,7 +1,7 @@
-{ pkgs }:
+{ pkgs, coreSettings }:
 
 let
-  inherit (import ./settings.nix) domain local grafanaHealthUrl;
+  inherit (coreSettings) domain local grafanaHealthUrl;
   yaml = pkgs.formats.yaml { };
   dashyCustomCss = ''
     :root {

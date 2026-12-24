@@ -1,4 +1,4 @@
-{ config, lib, pkgs, hostMeta, ... }:
+{ config, lib, pkgs, hostMeta, deployment, ... }:
 
 let
   catTvDiscovery = pkgs.writers.writePython3Bin "cat-tv-discovery" {}
@@ -431,7 +431,7 @@ in
     fi
     ${pkgs.python314}/bin/python3 ${../../assets/homeassistant/sync-local-passwords.py} \
       ${config.services.home-assistant.package}/bin/.hass-wrapped \
-      ${config.sops.secrets.home-assistant-primary-password.path} \
-      ${config.sops.secrets.home-assistant-secondary-password.path}
+      ${lib.escapeShellArg deployment.users.primary.username} ${config.sops.secrets.home-assistant-primary-password.path} \
+      ${lib.escapeShellArg deployment.users.secondary.username} ${config.sops.secrets.home-assistant-secondary-password.path}
   '';
 }

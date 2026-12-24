@@ -1,6 +1,7 @@
+{ lib, deployment }:
 rec {
-  domain = "lab.example.org";
-  baseDn = "dc=lab,dc=example,dc=org";
+  inherit (deployment) domain externalStorageDevice;
+  baseDn = lib.concatMapStringsSep "," (part: "dc=${part}") (lib.splitString "." domain);
   enableTls = true;
   customAutheliaLogin = true;
   externalScheme = if enableTls then "https" else "http";
@@ -12,8 +13,6 @@ rec {
   grafanaSocket = "${grafanaProxyDirectory}/grafana.sock";
   grafanaHealthPort = 13000;
   grafanaHealthUrl = "http://127.0.0.1:${toString grafanaHealthPort}/health";
-
-  externalStorageDevice = "/dev/disk/by-uuid/00000000-0000-0000-0000-000000000000";
 
   # Keep Frigate's broker access scoped to its address on the default Podman bridge.
   frigateContainerIp = "10.88.255.254";

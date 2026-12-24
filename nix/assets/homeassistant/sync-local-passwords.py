@@ -24,15 +24,15 @@ def auth_command(*args: str) -> str:
 
 
 def main() -> None:
-    if len(sys.argv) != 4:
-        raise SystemExit("expected Home Assistant launcher and two secret file paths")
+    if len(sys.argv) != 6:
+        raise SystemExit("expected Home Assistant launcher and two username and password file pairs")
 
     # The Nix-wrapped launcher registers Home Assistant and all of its Python
     # dependencies on sys.path. Use a different run name so it does not start HA.
     runpy.run_path(sys.argv[1], run_name="home_assistant_auth_setup")
 
     passwords = {}
-    accounts = (("primary", Path(sys.argv[2])), ("secondary", Path(sys.argv[3])))
+    accounts = ((sys.argv[2], Path(sys.argv[3])), (sys.argv[4], Path(sys.argv[5])))
     for username, path in accounts:
         password = path.read_text(encoding="utf-8").rstrip("\n")
         if not password:
@@ -51,7 +51,7 @@ def main() -> None:
         if auth_command("validate", username, password) != "Auth valid":
             raise SystemExit(f"Home Assistant password validation failed for {username}")
 
-    print("Home Assistant local passwords synchronized for primary and secondary")
+    print("Home Assistant local passwords synchronized")
 
 
 if __name__ == "__main__":

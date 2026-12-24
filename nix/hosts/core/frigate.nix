@@ -1,7 +1,7 @@
-{ config, lib, pkgs, hostMeta, ... }:
+{ config, lib, pkgs, hostMeta, coreSettings, ... }:
 
 let
-  inherit (import ./settings.nix) externalStorageDevice frigateContainerIp;
+  inherit (coreSettings) externalStorageDevice frigateContainerIp;
 
   frigateConfig = pkgs.writeText "frigate-config.yml" (
     lib.replaceStrings

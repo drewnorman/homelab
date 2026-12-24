@@ -39,6 +39,11 @@
       networkConfig = builtins.fromJSON (builtins.readFile (
         if privateNetworkPath == "" then ./lib/household-network.example.json else privateNetworkPath
       ));
+      deployment = builtins.fromJSON (builtins.readFile (
+        if privateNetworkPath == "" then ./lib/deployment.example.json
+        else builtins.dirOf privateNetworkPath + "/deployment.json"
+      ));
+      coreSettings = import ./hosts/core/settings.nix { inherit lib deployment; };
       hosts = import ./lib/hosts.nix networkConfig;
       deployCli = pkgs.writeShellApplication {
         name = "deploy";
@@ -58,24 +63,23 @@
             exit 1
           fi
           HOMELAB_NETWORK_CONFIG="$(realpath -- "$config_path")"
+          deployment="$(dirname -- "$HOMELAB_NETWORK_CONFIG")/deployment.json"
+          if [ ! -r "$deployment" ]; then
+            echo "Missing deployment.json next to the private network configuration." >&2
+            exit 1
+          fi
           export HOMELAB_NETWORK_CONFIG
           exec deploy "$@" .#${node} -- --impure
         '';
       };
 
-      # SSH public key injected into lab-core. Must match terraform ssh_public_key.
-      sshAuthorizedKeys = [
-        # Supply the provisioning public key privately.
-      ];
-
       mkVmHost = name: extraModules:
         lib.nixosSystem {
           inherit system;
           specialArgs = {
-            inherit sshAuthorizedKeys;
+            inherit deployment coreSettings;
             inherit pkgsJellyfin;
             hostMeta  = hosts.${name};
-            flakeAttr = name;
           };
           modules = [
             sops-nix.nixosModules.sops

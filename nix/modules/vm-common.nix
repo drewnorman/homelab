@@ -1,5 +1,5 @@
 # Shared base configuration for the consolidated NixOS VM.
-{ lib, pkgs, sshAuthorizedKeys, hostMeta, flakeAttr, modulesPath, ... }:
+{ lib, pkgs, deployment, hostMeta, modulesPath, ... }:
 {
   imports = [
     "${modulesPath}/profiles/qemu-guest.nix"
@@ -59,11 +59,11 @@
   };
 
   users.users = {
-    root.openssh.authorizedKeys.keys = sshAuthorizedKeys;
-    primary = {
+    root.openssh.authorizedKeys.keys = deployment.sshAuthorizedKeys;
+    ${deployment.operator} = {
       isNormalUser = true;
       extraGroups = [ "wheel" ];
-      openssh.authorizedKeys.keys = sshAuthorizedKeys;
+      openssh.authorizedKeys.keys = deployment.sshAuthorizedKeys;
     };
   };
   sops.age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
@@ -88,11 +88,17 @@
     vim
   ];
 
-  system.autoUpgrade = {
-    enable = false;
-    flake  = "github:example/homelab?dir=nix#${flakeAttr}";
-    flags  = [ "--accept-flake-config" ];
-  };
+  system.autoUpgrade.enable = false;
+  assertions = [
+    {
+      assertion = builtins.getEnv "HOMELAB_NETWORK_CONFIG" == "" || deployment.sshAuthorizedKeys != [];
+      message = "Private deployments require at least one SSH authorized key.";
+    }
+    {
+      assertion = builtins.match "/dev/disk/by-uuid/[0-9a-fA-F-]+" deployment.externalStorageDevice != null;
+      message = "Use a stable filesystem UUID for the media disk.";
+    }
+  ];
 
   system.stateVersion = "25.05";
 }

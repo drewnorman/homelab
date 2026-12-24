@@ -1,7 +1,7 @@
-{ config, lib, hostMeta, ... }:
+{ config, lib, hostMeta, coreSettings, ... }:
 
 let
-  inherit (import ./settings.nix) domain syslogPort netflowPort frigateContainerIp;
+  inherit (coreSettings) domain syslogPort netflowPort frigateContainerIp;
 in
 {
   # Use the gateway resolver for local and public names.

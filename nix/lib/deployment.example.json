@@ -1,0 +1,29 @@
+{
+  "domain": "lab.example.org",
+  "acmeEmail": "admin@example.org",
+  "externalStorageDevice": "/dev/disk/by-uuid/00000000-0000-0000-0000-000000000000",
+  "operator": "operator",
+  "sshAuthorizedKeys": [],
+  "users": {
+    "primary": {
+      "username": "alice",
+      "email": "alice@example.org",
+      "displayName": "Alice",
+      "groups": [
+        "lldap_strict_readonly",
+        "homelab_admins",
+        "media",
+        "ai_users",
+        "ai_admins"
+      ]
+    },
+    "secondary": {
+      "username": "bob",
+      "email": "bob@example.org",
+      "displayName": "Bob",
+      "groups": [
+        "media"
+      ]
+    }
+  }
+}

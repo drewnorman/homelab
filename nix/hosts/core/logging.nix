@@ -1,7 +1,7 @@
-{ lib, pkgs, hostMeta, ... }:
+{ lib, pkgs, hostMeta, coreSettings, ... }:
 
 let
-  inherit (import ./settings.nix) local syslogPort netflowPort;
+  inherit (coreSettings) local syslogPort netflowPort;
 
   netflowDirectory = "/var/lib/netflow";
 in

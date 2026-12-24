@@ -1,7 +1,7 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, coreSettings, ... }:
 
 let
-  inherit (import ./settings.nix) domain local;
+  inherit (coreSettings) domain local;
 
   openWebuiVersion = "0.14.3";
   openWebuiImage =

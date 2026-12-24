@@ -1,7 +1,7 @@
-{ config, lib, pkgs, hostMeta, ... }:
+{ config, lib, pkgs, hostMeta, deployment, coreSettings, ... }:
 
 let
-  inherit (import ./settings.nix)
+  inherit (coreSettings)
     domain
     enableTls
     externalScheme
@@ -11,7 +11,7 @@ let
     grafanaHealthPort
     ;
 
-  dashyConfig = import ./dashy-config.nix { inherit pkgs; };
+  dashyConfig = import ./dashy-config.nix { inherit pkgs coreSettings; };
 
   autheliaGuard = ''
     auth_request /authelia;
@@ -142,7 +142,7 @@ in
 
   security.acme = lib.mkIf enableTls {
     acceptTerms = true;
-    defaults.email = "primary@example.org";
+    defaults.email = deployment.acmeEmail;
     certs.${domain} = {
       domain = "*.${domain}";
       extraDomainNames = [ domain ];
@@ -161,6 +161,14 @@ in
     recommendedTlsSettings = true;
     recommendedOptimisation = true;
     recommendedGzipSettings = true;
+
+    # Evaluate after auth_request has populated the trusted groups header.
+    appendHttpConfig = ''
+      map $auth_groups $open_webui_role {
+        default user;
+        "~(^|,)[[:space:]]*ai_admins[[:space:]]*(,|$)" admin;
+      }
+    '';
 
     virtualHosts = {
       "auth.${domain}" = mkAutheliaVhost // { serverAliases = [ "sso.${domain}" ]; };
@@ -238,10 +246,6 @@ in
             locations = base.locations // {
               "/" = base.locations."/" // {
                 extraConfig = autheliaGuard + ''
-                  set $open_webui_role user;
-                  if ($auth_email = primary@example.org) {
-                    set $open_webui_role admin;
-                  }
                   proxy_set_header X-OpenWebUI-Role $open_webui_role;
                 '';
               };

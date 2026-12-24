@@ -1,7 +1,7 @@
-{ lib, pkgs, ... }:
+{ lib, pkgs, coreSettings, ... }:
 
 let
-  inherit (import ./settings.nix) externalStorageDevice;
+  inherit (coreSettings) externalStorageDevice;
 
   mediaGroup = 1000;
 

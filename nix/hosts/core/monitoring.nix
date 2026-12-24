@@ -1,7 +1,7 @@
-{ config, lib, pkgs, hostMeta, ... }:
+{ config, lib, pkgs, hostMeta, coreSettings, ... }:
 
 let
-  inherit (import ./settings.nix) domain externalScheme local grafanaProxyDirectory grafanaSocket;
+  inherit (coreSettings) domain externalScheme local grafanaProxyDirectory grafanaSocket;
 
   inherit (import ./dashboards.nix { inherit pkgs; }) mkPanel mkDashboard mkDashboardDir;
   networkMonitoring = import ./network-monitoring.nix {
