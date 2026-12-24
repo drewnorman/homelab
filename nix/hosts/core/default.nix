@@ -1,14 +1,24 @@
 { config, lib, pkgs, pkgsJellyfin, hostMeta, ... }:
 
 let
-  domain = "lab.example.org";
-  baseDn = "dc=lab,dc=example,dc=org";
-  enableTls = true;
-  syslogPort = 1514;
-  netflowPort = 2055;
+  inherit (import ./settings.nix)
+    domain
+    baseDn
+    enableTls
+    externalScheme
+    customAutheliaLogin
+    syslogPort
+    netflowPort
+    grafanaProxyDirectory
+    grafanaSocket
+    grafanaHealthPort
+    grafanaHealthUrl
+    local
+    externalStorageDevice
+    frigateContainerIp
+    ;
+
   netflowDirectory = "/var/lib/netflow";
-  customAutheliaLogin = true;
-  externalScheme = if enableTls then "https" else "http";
   piperVoice = "en_US-joe-medium";
   catTvDiscovery = pkgs.writers.writePython3Bin "cat-tv-discovery" {}
     (lib.removePrefix "#!/usr/bin/env python3\n"
@@ -60,34 +70,6 @@ let
   jellyfinEnhancedPluginZip = pkgs.fetchurl {
     url = "https://github.com/n00bcodr/Jellyfin-Enhanced/releases/download/${jellyfinEnhancedPluginVersion}/Jellyfin.Plugin.JellyfinEnhanced_10.11.0.zip";
     hash = "sha256-YmKWsQ4VyLO9cb2RxO2Q5A7TMq8BMWYcLsCEpoMGXNM=";
-  };
-
-  grafanaProxyDirectory = "/run/grafana/proxy";
-  grafanaSocket = "${grafanaProxyDirectory}/grafana.sock";
-  grafanaHealthPort = 13000;
-  grafanaHealthUrl = "http://127.0.0.1:${toString grafanaHealthPort}/health";
-
-  local = {
-    adguard     = "127.0.0.1:3001";
-    authelia    = "127.0.0.1:9091";
-    lldapHttp   = "127.0.0.1:17170";
-    lldapLdap   = "127.0.0.1:3890";
-    loki        = "127.0.0.1:3100";
-    prometheus  = "127.0.0.1:9090";
-    alertmanager = "127.0.0.1:9093";
-    homeassistant = "127.0.0.1:8123";
-    frigate     = "127.0.0.1:8971";
-    jellyfin    = "127.0.0.1:8096";
-    jellyseerr  = "127.0.0.1:5055";
-    radarr      = "127.0.0.1:7878";
-    sonarr      = "127.0.0.1:8989";
-    prowlarr    = "127.0.0.1:9696";
-    bazarr      = "127.0.0.1:6767";
-    qbittorrent = "127.0.0.1:8080";
-    blackbox    = "127.0.0.1:9115";
-    dashy       = "127.0.0.1:8082";
-    ai          = "127.0.0.1:8083";
-    aiGateway   = "127.0.0.1:8084";
   };
 
   openWebuiVersion = "0.14.3";
@@ -520,7 +502,7 @@ let
 
   externalStorage = {
     enable = true;
-    device = "/dev/disk/by-uuid/00000000-0000-0000-0000-000000000000";
+    device = externalStorageDevice;
     mountPoint = "/srv/storage/external";
     fsType = "ext4";
     options = [
@@ -564,8 +546,6 @@ let
     '';
   };
 
-  # Keep Frigate's broker access scoped to its address on the default Podman bridge.
-  frigateContainerIp = "198.51.100.250";
   frigateConfig = pkgs.writeText "frigate-config.yml" (
     lib.replaceStrings
       [ "@MQTT_HOST@" "@CAMERA_1_HOST@" "@CAMERA_2_HOST@" "@PAN_V2_HOST@" ]
@@ -583,7 +563,7 @@ let
     text = ''
       set -euo pipefail
       actual_uuid="$(findmnt -nr -M /srv/storage/external -t ext4 -o UUID || true)"
-      if [ "$actual_uuid" != "${lib.removePrefix "/dev/disk/by-uuid/" externalStorage.device}" ]; then
+      if [ "$actual_uuid" != "${lib.removePrefix "/dev/disk/by-uuid/" externalStorageDevice}" ]; then
         echo "Frigate recordings require the expected external SSD mount" >&2
         exit 1
       fi
