@@ -449,54 +449,6 @@ let
     ];
   };
 
-  mediaGroup = 1000;
-
-  externalStorage = {
-    enable = true;
-    device = externalStorageDevice;
-    mountPoint = "/srv/storage/external";
-    fsType = "ext4";
-    options = [
-      "nofail"
-      "x-systemd.automount"
-    ];
-    media = {
-      mountPoint = "/srv/media";
-      source = "/srv/storage/external/media";
-      fsType = "ext4";
-      options = [
-        "bind"
-        "nofail"
-        "x-systemd.requires-mounts-for=/srv/storage/external"
-      ];
-    };
-    downloads = {
-      mountPoint = "/srv/downloads";
-      source = "/srv/storage/external/downloads";
-      fsType = "ext4";
-      options = [
-        "bind"
-        "nofail"
-        "x-systemd.requires-mounts-for=/srv/storage/external"
-      ];
-    };
-  };
-
-  externalStoragePermissions = pkgs.writeShellApplication {
-    name = "external-storage-permissions";
-    runtimeInputs = [ pkgs.coreutils pkgs.findutils ];
-    text = ''
-      set -euo pipefail
-
-      for path in /srv/media /srv/downloads; do
-        [ -d "$path" ] || continue
-        chown -R root:media "$path"
-        find "$path" -type d -exec chmod 2775 {} +
-        find "$path" -type f -exec chmod g+rw {} +
-      done
-    '';
-  };
-
   frigateConfig = pkgs.writeText "frigate-config.yml" (
     lib.replaceStrings
       [ "@MQTT_HOST@" "@CAMERA_1_HOST@" "@CAMERA_2_HOST@" "@PAN_V2_HOST@" ]
@@ -891,6 +843,9 @@ in
   imports = [
     ../../modules/service-memory.nix
 
+    # Infrastructure
+    ./storage.nix
+
     # Home automation and AI
     ./home-assistant.nix
     ./voice.nix
@@ -922,26 +877,7 @@ in
     usbutils
   ];
 
-  users.groups.media = { gid = mediaGroup; };
   users.groups.lldap-secrets = {};
-
-  fileSystems = lib.optionalAttrs externalStorage.enable {
-    ${externalStorage.mountPoint} = {
-      device = externalStorage.device;
-      fsType = externalStorage.fsType;
-      options = externalStorage.options;
-    };
-    ${externalStorage.media.mountPoint} = {
-      device = externalStorage.media.source;
-      fsType = "none";
-      options = externalStorage.media.options;
-    };
-    ${externalStorage.downloads.mountPoint} = {
-      device = externalStorage.downloads.source;
-      fsType = "none";
-      options = externalStorage.downloads.options;
-    };
-  };
 
   systemd.tmpfiles.rules = [
     "d /srv/homelab 0755 root root -"
@@ -960,24 +896,6 @@ in
     "d /var/lib/wyoming/openwakeword/custom 0755 root root -"
     "d /var/log/authelia 0750 authelia-main authelia-main -"
   ];
-
-  systemd.services.external-storage-permissions = lib.mkIf externalStorage.enable {
-    description = "Normalize external media SSD ownership";
-    after = [
-      "srv-media.mount"
-      "srv-downloads.mount"
-    ];
-    requires = [
-      "srv-media.mount"
-      "srv-downloads.mount"
-    ];
-    wantedBy = [ "multi-user.target" ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      ExecStart = "${externalStoragePermissions}/bin/external-storage-permissions";
-    };
-  };
 
   sops.secrets.cloudflare-dns-api-token = lib.mkIf enableTls {
     sopsFile = ../../secrets/edge.yaml;
