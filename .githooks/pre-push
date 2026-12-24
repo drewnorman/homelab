@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+set -eu
+
+# Git supplies all proposed ref updates on stdin, including non-HEAD tips.
+export GIT_NO_REPLACE_OBJECTS=1
+exec nix shell -f scripts/privacy-tools.nix -c python3 -I scripts/check-privacy.py --pre-push "$1"
