@@ -122,11 +122,13 @@
       apps.${system} = {
         deploy-core = {
           type = "app";
+          meta.description = "Deploy lab-core over the LAN";
           program = "${self.packages.${system}.deploy-core}/bin/deploy-core";
         };
 
         deploy-core-tailscale = {
           type = "app";
+          meta.description = "Deploy lab-core over Tailscale";
           program = "${self.packages.${system}.deploy-core-tailscale}/bin/deploy-core-tailscale";
         };
       };
