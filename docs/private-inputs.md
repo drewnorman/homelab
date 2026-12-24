@@ -130,3 +130,24 @@ image metadata, unexpected secret files and SOPS recipient mismatches. They
 suppress matched lines and never decrypt credentials. Review filenames,
 topology, roles, images and nonstandard inputs separately. A passing check
 covers only the files or revisions inspected.
+
+## Merge a reviewed pull request
+
+Check out the PR tip, review it locally, then run `just merge <PR-number>`
+from that checkout. **This performs a live merge.** Nix supplies Python.
+Sign in to the GitHub CLI, point `origin` at `drewnorman/homelab` over SSH
+or HTTPS, and configure Git `user.email` with your account's noreply address.
+
+The recipe requires an open, ready PR targeting `master`, a clean merge
+status and successful `commits`, `nix` and `opentofu` jobs. The PR head must
+match local `HEAD`. If the PR has changed, review the new commits before
+trying again. The recipe pins that SHA and sets the merge author email
+when requesting a merge commit. It never bypasses branch protection or
+marks drafts ready.
+
+GitHub lets the recipe pin the head SHA only. After publication the recipe
+checks the target branch, both parents and the author and committer addresses.
+Follow the printed commit checks link for the CI result. If verification fails,
+inspect the PR before retrying. The recipe cannot undo a published merge.
+Merging through the GitHub website or another client skips these local
+guards. The CI identity audit runs after publication in that case too.

@@ -12,7 +12,7 @@ private deployment inputs and application data backed up outside Git.
 
 | Task | Guide |
 | --- | --- |
-| Set up a checkout, edit secrets or check outgoing commits | [Private inputs and publication](docs/private-inputs.md) |
+| Set up a checkout, edit secrets, check commits or merge a PR | [Private inputs and publication](docs/private-inputs.md) |
 | Check a change, provision the VM or deploy NixOS | [Deployment](docs/deployment.md) |
 | Find a service, its login policy or its NixOS module | [Service directory](docs/services.md) |
 | Troubleshoot DNS, issue certificates or review Tailscale routes | [Network and remote access](docs/network.md) |

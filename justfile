@@ -50,6 +50,10 @@ check-nix-fmt:
 check-privacy:
     nix shell -f scripts/privacy-tools.nix -c python3 -I scripts/check-privacy.py
 
+# Merge the reviewed HEAD into master using your GitHub noreply address.
+merge number:
+    {{python_env}} python3 -IB scripts/merge.py {{quote(number)}}
+
 # Check every outgoing commit and tree. Pass "full" for all ancestors of HEAD.
 check-publish base="origin/master":
     nix shell -f scripts/privacy-tools.nix -c python3 -I scripts/check-privacy.py --publish {{quote(base)}}
@@ -76,6 +80,7 @@ update-system *inputs:
 test-operations:
     bash tests/update-system.sh
     bash tests/guest.sh
+    {{python_env}} bash tests/merge.sh
 
 # Inspect the running guest over SSH without activating a configuration.
 doctor:
