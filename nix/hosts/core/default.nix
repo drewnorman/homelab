@@ -19,7 +19,6 @@ let
     ;
 
   netflowDirectory = "/var/lib/netflow";
-  piperVoice = "en_US-joe-medium";
   catTvDiscovery = pkgs.writers.writePython3Bin "cat-tv-discovery" {}
     (lib.removePrefix "#!/usr/bin/env python3\n"
       (builtins.readFile ../../modules/cat-tv-discovery.py));
@@ -937,7 +936,12 @@ let
   ] ++ networkMonitoring.dashboards);
 in
 {
-  imports = [ ../../modules/service-memory.nix ];
+  imports = [
+    ../../modules/service-memory.nix
+
+    # Home automation and AI
+    ./voice.nix
+  ];
 
   # Use the gateway resolver for local and public names.
   networking.nameservers = lib.mkForce [ hostMeta.gateway ];
@@ -1692,66 +1696,6 @@ in
       ${config.sops.secrets.home-assistant-primary-password.path} \
       ${config.sops.secrets.home-assistant-secondary-password.path}
   '';
-
-  services.wyoming.faster-whisper.servers.house = {
-    enable = true;
-    uri = "tcp://127.0.0.1:10300";
-    model = "tiny-int8";
-    language = "en";
-  };
-
-  services.wyoming.piper.servers.house = {
-    enable = true;
-    uri = "tcp://127.0.0.1:10200";
-    voice = piperVoice;
-  };
-
-  services.wyoming.openwakeword = {
-    enable = true;
-    uri = "tcp://127.0.0.1:10400";
-    customModelsDirectories = [ "/var/lib/wyoming/openwakeword/custom" ];
-    threshold = 0.5;
-    triggerLevel = 1;
-  };
-
-  services.wyoming.satellite = {
-    enable = true;
-    user = "wyoming";
-    group = "wyoming";
-    uri = "tcp://127.0.0.1:10700";
-    name = "House USB Mic";
-    area = "Office";
-    microphone.command = "arecord -D default -r 16000 -c 1 -f S16_LE -t raw";
-    sound.command = "aplay -D default -r 22050 -c 1 -f S16_LE -t raw";
-    extraArgs = [
-      "--wake-uri"
-      "tcp://127.0.0.1:10400"
-      "--wake-word-name"
-      "hey_rudy"
-    ];
-  };
-  users.users.wyoming = {
-    isSystemUser = true;
-    group = "wyoming";
-    extraGroups = [ "audio" ];
-  };
-  users.groups.wyoming = {};
-  systemd.services.wyoming-satellite = {
-    unitConfig.ConditionPathExistsGlob = "/dev/snd/pcmC*D*c";
-    serviceConfig = {
-      PrivateDevices = lib.mkForce false;
-      DevicePolicy = lib.mkForce "auto";
-      DeviceAllow = lib.mkForce [ "/dev/snd/* rw" ];
-    };
-  };
-  systemd.paths.wyoming-satellite-usb-audio = {
-    description = "Start Wyoming satellite when a USB audio capture device appears";
-    wantedBy = [ "multi-user.target" ];
-    pathConfig = {
-      PathExistsGlob = "/dev/snd/pcmC*D*c";
-      Unit = "wyoming-satellite.service";
-    };
-  };
 
   virtualisation.podman.enable = true;
   virtualisation.oci-containers.backend = "podman";
