@@ -57,6 +57,7 @@ in
       ldap_base_dn = baseDn;
       http_url = "https://users.${domain}";
       data_dir = "/var/lib/lldap";
+      force_ldap_user_pass_reset = "always";
     };
     environment = {
       LLDAP_JWT_SECRET_FILE = config.sops.secrets.lldap-jwt-secret.path;
