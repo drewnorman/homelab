@@ -1,21 +1,31 @@
-{ config, lib, pkgs, coreSettings, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  coreSettings,
+  ...
+}:
 
 let
   inherit (coreSettings) domain local;
 
   openWebuiVersion = "0.14.3";
-  openWebuiImage =
-    "ghcr.io/open-webui/open-webui:v${openWebuiVersion}@sha256:49abb55aed2a250949a39c37078a997b8ab3df6a4dee1affc3e52f706349d076";
+  openWebuiImage = "ghcr.io/open-webui/open-webui:v${openWebuiVersion}@sha256:49abb55aed2a250949a39c37078a997b8ab3df6a4dee1affc3e52f706349d076";
   gmailSecrets = ../../secrets/open-webui-gmail.yaml;
   gmailEnabled = builtins.pathExists gmailSecrets;
-  openaiPolicyGateway = pkgs.writers.writePython3Bin "openai-policy-gateway" {
-    flakeIgnore = [ "E501" ];
-  }
-    (lib.removePrefix "#!/usr/bin/env python3\n"
-      (builtins.readFile ../../modules/openai-policy-gateway.py));
+  openaiPolicyGateway =
+    pkgs.writers.writePython3Bin "openai-policy-gateway"
+      {
+        flakeIgnore = [ "E501" ];
+      }
+      (
+        lib.removePrefix "#!/usr/bin/env python3\n" (
+          builtins.readFile ../../modules/openai-policy-gateway.py
+        )
+      );
 in
 {
-  users.groups.openai-gateway = {};
+  users.groups.openai-gateway = { };
   users.users.openai-gateway = {
     isSystemUser = true;
     group = "openai-gateway";
@@ -50,7 +60,8 @@ in
     mode = "0400";
     content = ''
       WEBUI_SECRET_KEY=${config.sops.placeholder.open-webui-secret-key}
-    '' + lib.optionalString gmailEnabled ''
+    ''
+    + lib.optionalString gmailEnabled ''
       GMAIL_MCP_CLIENT_ID=${config.sops.placeholder.gmail-mcp-client-id}
       GMAIL_MCP_CLIENT_SECRET=${config.sops.placeholder.gmail-mcp-client-secret}
     '';
@@ -83,8 +94,11 @@ in
 
   virtualisation.oci-containers.containers.open-webui = {
     image = openWebuiImage;
-    cmd = lib.optionals gmailEnabled [ "python3" "/open-webui-gmail.py" ];
-    dependsOn = [];
+    cmd = lib.optionals gmailEnabled [
+      "python3"
+      "/open-webui-gmail.py"
+    ];
+    dependsOn = [ ];
     environmentFiles = [ config.sops.templates."open-webui.env".path ];
     environment = {
       HOST = "127.0.0.1";
@@ -96,7 +110,8 @@ in
           id = "ai-cost-notice";
           type = "info";
           title = "Usage and privacy";
-          content = "Prompts, conversation context, attachments, search queries, and retrieved public content may be sent to OpenAI. Reasoning tokens and retrieved web content are billed. OpenAI's project dashboard is the authoritative dollar total."
+          content =
+            "Prompts, conversation context, attachments, search queries, and retrieved public content may be sent to OpenAI. Reasoning tokens and retrieved web content are billed. OpenAI's project dashboard is the authoritative dollar total."
             + lib.optionalString gmailEnabled " When you connect Gmail, Homelab AI can search and read your mail in chat. Relevant excerpts may be sent to OpenAI and saved in chat history.";
           dismissible = true;
           timestamp = 0;
@@ -119,7 +134,7 @@ in
           enable = true;
           api_type = "responses";
           connection_type = "external";
-          model_ids = [];
+          model_ids = [ ];
         };
       };
       DEFAULT_MODELS = "economy";
@@ -166,7 +181,8 @@ in
     volumes = [
       "/var/lib/open-webui:/app/backend/data"
       "/etc/localtime:/etc/localtime:ro"
-    ] ++ lib.optionals gmailEnabled [
+    ]
+    ++ lib.optionals gmailEnabled [
       "${../../modules/open-webui-gmail.py}:/open-webui-gmail.py:ro"
     ];
   };

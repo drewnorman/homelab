@@ -1,12 +1,39 @@
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   units = [
-    "adguardhome" "alertmanager" "alloy" "authelia-main" "bazarr" "grafana"
-    "home-assistant" "jellyfin" "lldap" "loki" "mosquitto" "netflow-collector"
-    "nginx" "openai-policy-gateway" "prometheus" "prowlarr" "qbittorrent"
-    "radarr" "seerr" "sonarr" "tailscaled" "wyoming-faster-whisper-house"
-    "wyoming-openwakeword" "wyoming-piper-house"
-  ] ++ map (name: "podman-${name}") (builtins.attrNames config.virtualisation.oci-containers.containers);
+    "adguardhome"
+    "alertmanager"
+    "alloy"
+    "authelia-main"
+    "bazarr"
+    "grafana"
+    "home-assistant"
+    "jellyfin"
+    "lldap"
+    "loki"
+    "mosquitto"
+    "netflow-collector"
+    "nginx"
+    "openai-policy-gateway"
+    "prometheus"
+    "prowlarr"
+    "qbittorrent"
+    "radarr"
+    "seerr"
+    "sonarr"
+    "tailscaled"
+    "wyoming-faster-whisper-house"
+    "wyoming-openwakeword"
+    "wyoming-piper-house"
+  ]
+  ++ map (name: "podman-${name}") (
+    builtins.attrNames config.virtualisation.oci-containers.containers
+  );
   node = config.services.prometheus.exporters.node;
   directory = "/run/prometheus-node-exporter";
 in

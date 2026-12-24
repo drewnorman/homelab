@@ -46,7 +46,7 @@ in
     group = "wyoming";
     extraGroups = [ "audio" ];
   };
-  users.groups.wyoming = {};
+  users.groups.wyoming = { };
   systemd.services.wyoming-satellite = {
     unitConfig.ConditionPathExistsGlob = "/dev/snd/pcmC*D*c";
     serviceConfig = {

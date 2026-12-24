@@ -17,11 +17,19 @@
     };
   };
 
-  outputs = { self, nixpkgs, nixpkgs-jellyfin, deploy-rs, sops-nix, ... }:
+  outputs =
+    {
+      self,
+      nixpkgs,
+      nixpkgs-jellyfin,
+      deploy-rs,
+      sops-nix,
+      ...
+    }:
     let
       system = "x86_64-linux";
-      lib    = nixpkgs.lib;
-      pkgs   = import nixpkgs { inherit system; };
+      lib = nixpkgs.lib;
+      pkgs = import nixpkgs { inherit system; };
       deployPkgs = import nixpkgs {
         inherit system;
         overlays = [
@@ -36,72 +44,89 @@
       };
       pkgsJellyfin = import nixpkgs-jellyfin { inherit system; };
       privateNetworkPath = builtins.getEnv "HOMELAB_NETWORK_CONFIG";
-      networkConfig = builtins.fromJSON (builtins.readFile (
-        if privateNetworkPath == "" then ./lib/household-network.example.json else privateNetworkPath
-      ));
-      deployment = builtins.fromJSON (builtins.readFile (
-        if privateNetworkPath == "" then ./lib/deployment.example.json
-        else builtins.dirOf privateNetworkPath + "/deployment.json"
-      ));
+      networkConfig = builtins.fromJSON (
+        builtins.readFile (
+          if privateNetworkPath == "" then ./lib/household-network.example.json else privateNetworkPath
+        )
+      );
+      deployment = builtins.fromJSON (
+        builtins.readFile (
+          if privateNetworkPath == "" then
+            ./lib/deployment.example.json
+          else
+            builtins.dirOf privateNetworkPath + "/deployment.json"
+        )
+      );
       coreSettings = import ./hosts/core/settings.nix { inherit lib deployment; };
       hosts = import ./lib/hosts.nix networkConfig;
       deployCli = pkgs.writeShellApplication {
         name = "deploy";
-        runtimeInputs = [ pkgs.nixVersions.nix_2_30 pkgs.deploy-rs ];
+        runtimeInputs = [
+          pkgs.nixVersions.nix_2_30
+          pkgs.deploy-rs
+        ];
         text = ''
           exec ${pkgs.deploy-rs}/bin/deploy "$@"
         '';
       };
 
-      deployCore = name: node: pkgs.writeShellApplication {
-        inherit name;
-        runtimeInputs = [ deployCli pkgs.coreutils ];
-        text = ''
-          config_path="''${HOMELAB_NETWORK_CONFIG:-../.secrets/household-network.json}"
-          if [ ! -f "$config_path" ] || [ ! -r "$config_path" ]; then
-            echo "Set HOMELAB_NETWORK_CONFIG to a readable private household network JSON file." >&2
-            exit 1
-          fi
-          HOMELAB_NETWORK_CONFIG="$(realpath -- "$config_path")"
-          deployment="$(dirname -- "$HOMELAB_NETWORK_CONFIG")/deployment.json"
-          if [ ! -r "$deployment" ]; then
-            echo "Missing deployment.json next to the private network configuration." >&2
-            exit 1
-          fi
-          export HOMELAB_NETWORK_CONFIG
-          exec deploy "$@" .#${node} -- --impure
-        '';
-      };
+      deployCore =
+        name: node:
+        pkgs.writeShellApplication {
+          inherit name;
+          runtimeInputs = [
+            deployCli
+            pkgs.coreutils
+          ];
+          text = ''
+            config_path="''${HOMELAB_NETWORK_CONFIG:-../.secrets/household-network.json}"
+            if [ ! -f "$config_path" ] || [ ! -r "$config_path" ]; then
+              echo "Set HOMELAB_NETWORK_CONFIG to a readable private household network JSON file." >&2
+              exit 1
+            fi
+            HOMELAB_NETWORK_CONFIG="$(realpath -- "$config_path")"
+            deployment="$(dirname -- "$HOMELAB_NETWORK_CONFIG")/deployment.json"
+            if [ ! -r "$deployment" ]; then
+              echo "Missing deployment.json next to the private network configuration." >&2
+              exit 1
+            fi
+            export HOMELAB_NETWORK_CONFIG
+            exec deploy "$@" .#${node} -- --impure
+          '';
+        };
 
-      mkVmHost = name: extraModules:
+      mkVmHost =
+        name: extraModules:
         lib.nixosSystem {
           inherit system;
           specialArgs = {
             inherit deployment coreSettings;
             inherit pkgsJellyfin;
-            hostMeta  = hosts.${name};
+            hostMeta = hosts.${name};
           };
           modules = [
             sops-nix.nixosModules.sops
             ./modules/vm-common.nix
             ./modules/lldap-provision.nix
             ./hosts/${name}
-          ] ++ extraModules;
+          ]
+          ++ extraModules;
         };
 
       # Build a deploy-rs node for a named host.
       mkNode = name: sshHost: {
         hostname = sshHost;
         profiles.system = {
-          sshUser       = "root";
+          sshUser = "root";
           magicRollback = true;
           path = deployPkgs.deploy-rs.lib.activate.nixos self.nixosConfigurations.${name};
         };
       };
 
-    in {
+    in
+    {
       nixosConfigurations = {
-        core = mkVmHost "core" [];
+        core = mkVmHost "core" [ ];
       };
 
       deploy.nodes = {
@@ -110,10 +135,11 @@
       };
 
       packages.${system} = {
-        proxmox-template = (lib.nixosSystem {
-          inherit system;
-          modules = [ ./images/proxmox-template.nix ];
-        }).config.system.build.images.proxmox;
+        proxmox-template =
+          (lib.nixosSystem {
+            inherit system;
+            modules = [ ./images/proxmox-template.nix ];
+          }).config.system.build.images.proxmox;
 
         # Use the nixpkgs build so the deploy CLI comes from cache.nixos.org.
         # Keep the deploy-rs input above for its activation library and checks.
@@ -138,20 +164,26 @@
       };
 
       checks.${system} = (deploy-rs.lib.${system}.deployChecks self.deploy) // {
-        jellyfin-ldap-config = pkgs.runCommand "jellyfin-ldap-config-test" {
-          nativeBuildInputs = [ pkgs.python3 ];
-        } ''
-          JELLYFIN_LDAP_CONFIG_MODULE=${./modules/jellyfin-ldap-config.py} \
-            python3 ${./modules/test-jellyfin-ldap-config.py}
-          touch $out
-        '';
-        openai-policy-gateway = pkgs.runCommand "openai-policy-gateway-test" {
-          nativeBuildInputs = [ pkgs.python3 ];
-        } ''
-          OPENAI_POLICY_GATEWAY_MODULE=${./modules/openai-policy-gateway.py} \
-            python3 ${./modules/test-openai-policy-gateway.py}
-          touch $out
-        '';
+        jellyfin-ldap-config =
+          pkgs.runCommand "jellyfin-ldap-config-test"
+            {
+              nativeBuildInputs = [ pkgs.python3 ];
+            }
+            ''
+              JELLYFIN_LDAP_CONFIG_MODULE=${./modules/jellyfin-ldap-config.py} \
+                python3 ${./modules/test-jellyfin-ldap-config.py}
+              touch $out
+            '';
+        openai-policy-gateway =
+          pkgs.runCommand "openai-policy-gateway-test"
+            {
+              nativeBuildInputs = [ pkgs.python3 ];
+            }
+            ''
+              OPENAI_POLICY_GATEWAY_MODULE=${./modules/openai-policy-gateway.py} \
+                python3 ${./modules/test-openai-policy-gateway.py}
+              touch $out
+            '';
       };
     };
 }

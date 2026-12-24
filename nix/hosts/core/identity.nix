@@ -1,7 +1,18 @@
-{ config, lib, deployment, coreSettings, ... }:
+{
+  config,
+  lib,
+  deployment,
+  coreSettings,
+  ...
+}:
 
 let
-  inherit (coreSettings) domain baseDn customAutheliaLogin local;
+  inherit (coreSettings)
+    domain
+    baseDn
+    customAutheliaLogin
+    local
+    ;
 in
 {
   assertions = [
@@ -11,7 +22,7 @@ in
     }
   ];
 
-  users.groups.lldap-secrets = {};
+  users.groups.lldap-secrets = { };
 
   sops.secrets.lldap-jwt-secret = {
     sopsFile = ../../secrets/lldap.yaml;
@@ -74,15 +85,40 @@ in
       enable = true;
       adminPasswordFile = config.sops.secrets.lldap-admin-password.path;
       groups = [
-        { name = "lldap_strict_readonly"; displayName = "LLDAP Read-Only"; }
-        { name = "homelab_admins"; displayName = "Homelab Admins"; }
-        { name = "media"; displayName = "Media Users"; }
-        { name = "ai_users"; displayName = "Homelab AI Users"; }
-        { name = "ai_admins"; displayName = "Homelab AI Administrators"; }
+        {
+          name = "lldap_strict_readonly";
+          displayName = "LLDAP Read-Only";
+        }
+        {
+          name = "homelab_admins";
+          displayName = "Homelab Admins";
+        }
+        {
+          name = "media";
+          displayName = "Media Users";
+        }
+        {
+          name = "ai_users";
+          displayName = "Homelab AI Users";
+        }
+        {
+          name = "ai_admins";
+          displayName = "Homelab AI Administrators";
+        }
       ];
-      users = map (slot: deployment.users.${slot} // {
-        passwordFile = config.sops.secrets."lldap-user-${slot}-password".path;
-      }) [ "primary" "secondary" ];
+      users =
+        map
+          (
+            slot:
+            deployment.users.${slot}
+            // {
+              passwordFile = config.sops.secrets."lldap-user-${slot}-password".path;
+            }
+          )
+          [
+            "primary"
+            "secondary"
+          ];
     };
   };
 
@@ -97,7 +133,8 @@ in
       theme = "auto";
       server = {
         address = "tcp://127.0.0.1:9091";
-      } // lib.optionalAttrs customAutheliaLogin {
+      }
+      // lib.optionalAttrs customAutheliaLogin {
         asset_path = ../../assets/authelia;
       };
       log = {
@@ -121,7 +158,10 @@ in
           {
             domain = domain;
             policy = "one_factor";
-            subject = [ "group:homelab_admins" "group:media" ];
+            subject = [
+              "group:homelab_admins"
+              "group:media"
+            ];
           }
           {
             domain = "ai.${domain}";

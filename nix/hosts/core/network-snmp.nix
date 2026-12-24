@@ -3,7 +3,12 @@
 let
   # IF-MIB interface identity and 64-bit counters. Walking only these columns
   # keeps the scrape small and works with 2.5 and 10 Gb/s ports.
-  index = [{ labelname = "ifIndex"; type = "gauge"; }];
+  index = [
+    {
+      labelname = "ifIndex";
+      type = "gauge";
+    }
+  ];
   lookup = labelname: oid: {
     inherit labelname oid;
     labels = [ "ifIndex" ];
@@ -21,7 +26,8 @@ let
   };
   interface = name: number: column name "gauge" "1.3.6.1.2.1.2.2.1.${toString number}";
   counter = name: number: column name "counter" "1.3.6.1.2.1.2.2.1.${toString number}";
-  highCapacity = name: type: number:
+  highCapacity =
+    name: type: number:
     column name type "1.3.6.1.2.1.31.1.1.1.${toString number}";
   interfaceMetrics = [
     (interface "ifType" 3)
@@ -44,10 +50,13 @@ let
   environmentName = device: field: "${device.environmentPrefix}_SNMP_${field}";
 in
 {
-  enable = enabledDevices != {};
+  enable = enabledDevices != { };
   targets = lib.mapAttrsToList (name: device: {
     targets = [ device.address ];
-    labels = { device = name; __param_auth = name; };
+    labels = {
+      device = name;
+      __param_auth = name;
+    };
   }) enabledDevices;
   configuration = {
     auths = lib.mapAttrs (_: device: {

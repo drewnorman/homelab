@@ -1,4 +1,11 @@
-{ config, lib, pkgs, pkgsJellyfin, coreSettings, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  pkgsJellyfin,
+  coreSettings,
+  ...
+}:
 
 let
   inherit (coreSettings) domain baseDn;
@@ -8,9 +15,11 @@ let
     url = "https://repo.jellyfin.org/files/plugin/ldap-authentication/ldap-authentication_${jellyfinLdapPluginVersion}.zip";
     hash = "sha256-wjhsABvkOcmUYoCgLWJhDynjJdQJToO9MSId4/eqIK4=";
   };
-  jellyfinLdapConfig = pkgs.writers.writePython3Bin "jellyfin-ldap-config" {}
-    (lib.removePrefix "#!/usr/bin/env python3\n"
-      (builtins.readFile ../../modules/jellyfin-ldap-config.py));
+  jellyfinLdapConfig = pkgs.writers.writePython3Bin "jellyfin-ldap-config" { } (
+    lib.removePrefix "#!/usr/bin/env python3\n" (
+      builtins.readFile ../../modules/jellyfin-ldap-config.py
+    )
+  );
   jellyfinEnhancedPluginVersion = "11.11.0.0";
   jellyfinEnhancedPluginZip = pkgs.fetchurl {
     url = "https://github.com/n00bcodr/Jellyfin-Enhanced/releases/download/${jellyfinEnhancedPluginVersion}/Jellyfin.Plugin.JellyfinEnhanced_10.11.0.zip";
@@ -19,7 +28,12 @@ let
 
   jellyfinLdapSetup = pkgs.writeShellApplication {
     name = "jellyfin-ldap-setup";
-    runtimeInputs = [ pkgs.coreutils pkgs.gnused pkgs.python3 pkgs.unzip ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gnused
+      pkgs.python3
+      pkgs.unzip
+    ];
     text = ''
       set -euo pipefail
 
@@ -72,7 +86,12 @@ let
 
   jellyfinEnhancedSetup = pkgs.writeShellApplication {
     name = "jellyfin-enhanced-setup";
-    runtimeInputs = [ pkgs.coreutils pkgs.findutils pkgs.python3 pkgs.unzip ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.findutils
+      pkgs.python3
+      pkgs.unzip
+    ];
     text = ''
       set -euo pipefail
 

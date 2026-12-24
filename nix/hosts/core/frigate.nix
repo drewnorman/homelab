@@ -1,4 +1,11 @@
-{ config, lib, pkgs, hostMeta, coreSettings, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  hostMeta,
+  coreSettings,
+  ...
+}:
 
 let
   inherit (coreSettings) externalStorageDevice frigateContainerIp;
@@ -10,13 +17,18 @@ let
         hostMeta.ip
         hostMeta.frigate.camera1
         hostMeta.frigate.camera2
-        (hostMeta.frigate.panV2 or (throw "Set frigate.panV2 to the Pan v2 DHCP reservation in the household network configuration."))
+        (hostMeta.frigate.panV2
+          or (throw "Set frigate.panV2 to the Pan v2 DHCP reservation in the household network configuration.")
+        )
       ]
       (builtins.readFile ../../assets/frigate/config.yml)
   );
   frigatePrepare = pkgs.writeShellApplication {
     name = "frigate-prepare";
-    runtimeInputs = [ pkgs.coreutils pkgs.util-linux ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.util-linux
+    ];
     text = ''
       set -euo pipefail
       actual_uuid="$(findmnt -nr -M /srv/storage/external -t ext4 -o UUID || true)"
@@ -85,7 +97,10 @@ in
   virtualisation.oci-containers.containers.frigate = {
     image = "ghcr.io/blakeblackshear/frigate:0.18.4@sha256:8fb6d291e58e6ace8bf597a88090b54a4227f01f52573f3c7aec421e3de9821b";
     environmentFiles = [ config.sops.templates."frigate.env".path ];
-    ports = [ "127.0.0.1:8971:8971" "127.0.0.1:8554:8554" ];
+    ports = [
+      "127.0.0.1:8971:8971"
+      "127.0.0.1:8554:8554"
+    ];
     volumes = [
       "/var/lib/frigate/config:/config"
       "/srv/storage/external/cameras/frigate:/media/frigate"

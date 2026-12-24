@@ -16,12 +16,21 @@
     restartUnits = [ "bazarr.service" ];
   };
 
-  services.bazarr = { enable = true; openFirewall = false; };
+  services.bazarr = {
+    enable = true;
+    openFirewall = false;
+  };
   systemd.services.bazarr = {
     serviceConfig.UMask = lib.mkForce "0002";
     unitConfig.RequiresMountsFor = [ "/srv/media" ];
-    after = [ "radarr.service" "sonarr.service" ];
-    wants = [ "radarr.service" "sonarr.service" ];
+    after = [
+      "radarr.service"
+      "sonarr.service"
+    ];
+    wants = [
+      "radarr.service"
+      "sonarr.service"
+    ];
     preStart = ''
       set -euo pipefail
 

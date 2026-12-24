@@ -1,11 +1,30 @@
-{ config, lib, pkgs, hostMeta, coreSettings, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  hostMeta,
+  coreSettings,
+  ...
+}:
 
 let
-  inherit (coreSettings) domain externalScheme local grafanaProxyDirectory grafanaSocket;
+  inherit (coreSettings)
+    domain
+    externalScheme
+    local
+    grafanaProxyDirectory
+    grafanaSocket
+    ;
 
   inherit (import ./dashboards.nix { inherit pkgs; }) mkPanel mkDashboard mkDashboardDir;
   networkMonitoring = import ./network-monitoring.nix {
-    inherit lib hostMeta domain mkPanel mkDashboard;
+    inherit
+      lib
+      hostMeta
+      domain
+      mkPanel
+      mkDashboard
+      ;
     inherit (local) blackbox;
   };
   dashboardDir = mkDashboardDir networkMonitoring;
@@ -31,7 +50,7 @@ in
     restartUnits = [ "prometheus-snmp-exporter.service" ];
   };
 
-  users.groups.grafana-proxy = {};
+  users.groups.grafana-proxy = { };
 
   systemd.services.grafana.serviceConfig = {
     SupplementaryGroups = [ "grafana-proxy" ];
@@ -115,15 +134,20 @@ in
       listenAddress = "127.0.0.1";
       port = 9115;
       openFirewall = false;
-      configFile = pkgs.writeText "blackbox.yml" (builtins.toJSON {
-        modules = networkMonitoring.probeModules // {
-          http_2xx = {
-            prober = "http";
-            timeout = "5s";
-            http = { preferred_ip_protocol = "ip4"; follow_redirects = true; };
+      configFile = pkgs.writeText "blackbox.yml" (
+        builtins.toJSON {
+          modules = networkMonitoring.probeModules // {
+            http_2xx = {
+              prober = "http";
+              timeout = "5s";
+              http = {
+                preferred_ip_protocol = "ip4";
+                follow_redirects = true;
+              };
+            };
           };
-        };
-      });
+        }
+      );
     };
     exporters.snmp = lib.mkIf networkMonitoring.snmp.enable {
       enable = true;
@@ -136,32 +160,106 @@ in
     scrapeConfigs = [
       {
         job_name = "prometheus";
-        static_configs = [{ targets = [ local.prometheus ]; }];
+        static_configs = [ { targets = [ local.prometheus ]; } ];
       }
       {
         job_name = "node";
-        static_configs = [{
-          targets = [ "127.0.0.1:9100" ];
-          labels.host = "core";
-        }];
+        static_configs = [
+          {
+            targets = [ "127.0.0.1:9100" ];
+            labels.host = "core";
+          }
+        ];
       }
       {
         job_name = "blackbox";
         metrics_path = "/probe";
         params.module = [ "http_2xx" ];
         static_configs = [
-          { targets = [ "https://grafana.${domain}" ]; labels = { service = "grafana"; tier = "admin"; }; }
-          { targets = [ "https://logs.${domain}" ]; labels = { service = "logs"; tier = "admin"; }; }
-          { targets = [ "https://prometheus.${domain}" ]; labels = { service = "prometheus"; tier = "admin"; }; }
-          { targets = [ "https://alerts.${domain}" ]; labels = { service = "alertmanager"; tier = "admin"; }; }
-          { targets = [ "https://house.${domain}" ]; labels = { service = "home-assistant"; tier = "home"; }; }
-          { targets = [ "http://${local.frigate}/" ]; labels = { service = "frigate"; tier = "home"; }; }
-          { targets = [ "https://watch.${domain}" ]; labels = { service = "jellyfin"; tier = "media"; }; }
-          { targets = [ "https://movies.${domain}" ]; labels = { service = "radarr"; tier = "media"; }; }
-          { targets = [ "https://tv.${domain}" ]; labels = { service = "sonarr"; tier = "media"; }; }
-          { targets = [ "https://indexers.${domain}" ]; labels = { service = "prowlarr"; tier = "media"; }; }
-          { targets = [ "https://subtitles.${domain}" ]; labels = { service = "bazarr"; tier = "media"; }; }
-          { targets = [ "https://torrents.${domain}" ]; labels = { service = "qbittorrent"; tier = "downloads"; }; }
+          {
+            targets = [ "https://grafana.${domain}" ];
+            labels = {
+              service = "grafana";
+              tier = "admin";
+            };
+          }
+          {
+            targets = [ "https://logs.${domain}" ];
+            labels = {
+              service = "logs";
+              tier = "admin";
+            };
+          }
+          {
+            targets = [ "https://prometheus.${domain}" ];
+            labels = {
+              service = "prometheus";
+              tier = "admin";
+            };
+          }
+          {
+            targets = [ "https://alerts.${domain}" ];
+            labels = {
+              service = "alertmanager";
+              tier = "admin";
+            };
+          }
+          {
+            targets = [ "https://house.${domain}" ];
+            labels = {
+              service = "home-assistant";
+              tier = "home";
+            };
+          }
+          {
+            targets = [ "http://${local.frigate}/" ];
+            labels = {
+              service = "frigate";
+              tier = "home";
+            };
+          }
+          {
+            targets = [ "https://watch.${domain}" ];
+            labels = {
+              service = "jellyfin";
+              tier = "media";
+            };
+          }
+          {
+            targets = [ "https://movies.${domain}" ];
+            labels = {
+              service = "radarr";
+              tier = "media";
+            };
+          }
+          {
+            targets = [ "https://tv.${domain}" ];
+            labels = {
+              service = "sonarr";
+              tier = "media";
+            };
+          }
+          {
+            targets = [ "https://indexers.${domain}" ];
+            labels = {
+              service = "prowlarr";
+              tier = "media";
+            };
+          }
+          {
+            targets = [ "https://subtitles.${domain}" ];
+            labels = {
+              service = "bazarr";
+              tier = "media";
+            };
+          }
+          {
+            targets = [ "https://torrents.${domain}" ];
+            labels = {
+              service = "qbittorrent";
+              tier = "downloads";
+            };
+          }
         ];
         relabel_configs = [
           {
@@ -178,11 +276,12 @@ in
           }
         ];
       }
-    ] ++ networkMonitoring.scrapeConfigs;
+    ]
+    ++ networkMonitoring.scrapeConfigs;
     alertmanagers = [
       {
         scheme = "http";
-        static_configs = [{ targets = [ local.alertmanager ]; }];
+        static_configs = [ { targets = [ local.alertmanager ]; } ];
       }
     ];
     rules = [
@@ -277,7 +376,11 @@ in
       configuration = {
         route = {
           receiver = "null";
-          group_by = [ "alertname" "host" "service" ];
+          group_by = [
+            "alertname"
+            "host"
+            "service"
+          ];
           routes = [
             {
               matchers = [ "severity=\"info\"" ];
