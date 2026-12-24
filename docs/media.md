@@ -1,0 +1,71 @@
+# Media and downloads
+
+## Request and import media
+
+Use Seerr at `https://catalog.lab.example.org` to request a movie or select the
+seasons you want. In Seerr's **Users** settings, grant **Auto-Approve Movies**
+and **Auto-Approve Series** to household requesters individually. Seerr then adds
+the title immediately and shows when it becomes available in Jellyfin.
+
+Open the title's Radarr or Sonarr link from Seerr and use **Interactive Search**.
+The [media integration bootstrap](../nix/hosts/core/media-integrations.nix) disables search on approval and configures the
+Prowlarr sync profiles and Arr indexers for interactive search only. This also
+disables RSS grabs for existing monitored titles. The selected torrent still
+goes to qBittorrent and imports normally.
+
+- **Household Movies 1080p** is Seerr's movie default. Choose a 1080p WEB-DL
+  or Blu-ray encode first, with 720p or SD available for older titles. H.264
+  with AAC is a starting point for broad playback compatibility.
+- **Household Movies 4K** is a per-movie choice in Radarr. Compare the size of
+  2160p HEVC encodes and check Jellyfin **Playback Info** on the devices that
+  will play them. HDR and Dolby Vision support depends on the client.
+- **Household TV Season Packs** is Seerr's TV default. Search from the season
+  row for a complete 720p pack or an SD fallback. Verify the episode coverage
+  and total size before grabbing. A complete 1080p pack can be selected as a
+  manual exception. Leave a season waiting when the results only offer
+  individual episodes or partial packs.
+
+For each grab, compare the tracker, release group, and seeders as well as the
+reported source and size. Profile rejection reasons are visible during
+interactive search. The three household profiles have upgrades disabled.
+
+## qBittorrent
+
+[The download service](../nix/hosts/core/qbittorrent.nix) runs
+`qbittorrent-nox` with persistent settings under `/var/lib/qbittorrent`.
+Radarr and Sonarr use `127.0.0.1:8080`. The Web UI listens only on
+loopback and skips native authentication for local requests. Browser users
+go through `torrents.lab.example.org` and need the `media` group in Authelia.
+There is no VPN isolation for downloads.
+
+## External storage
+
+The VM root disk holds Jellyfin service data and application databases.
+It defaults to 96 GiB (`core_vm_disk_gb` on `core_vm_storage`).
+[OpenTofu](../terraform/core-vm.tf) attaches the external partition as
+`scsi1` over root SSH with `qm set`. **The attachment uses `backup=0`.**
+Back up SSD content separately from the VM.
+
+[NixOS](../nix/hosts/core/storage.nix) mounts the ext4 filesystem by UUID
+at `/srv/storage/external`.
+
+| Directory on SSD | Used by |
+| --- | --- |
+| `media/` | Bind-mounted at `/srv/media` for Jellyfin, Radarr and Sonarr |
+| `downloads/` | Bind-mounted at `/srv/downloads` for downloads and imports |
+| `cameras/frigate/` | [Frigate recordings and exports](cameras.md#recordings-and-retention) |
+
+### Replace the SSD
+
+1. Back up the content and stop writers before exchanging disks. Confirm
+   the replacement's ext4 filesystem and UUID with `ls -l /dev/disk/by-uuid`
+   on Proxmox. Restore the directory structure and data.
+2. Set the same `/dev/disk/by-uuid/…` path in `core_vm_media_disk_path`
+   in the private OpenTofu inputs and `externalStorageDevice` in
+   `.secrets/deployment.json`.
+3. [Review and apply the attachment change](deployment.md#provision-the-vm).
+   Verify the guest sees the expected UUID, then [deploy NixOS](deployment.md#deploy-lab-core).
+   Frigate checks the mounted filesystem UUID before starting.
+4. Check the mounts with `findmnt -T /srv/media` and `findmnt -T /srv/downloads`.
+   Verify the movie and TV libraries at `/srv/media/movies` and `/srv/media/tv`,
+   a download import and a playable camera recording.

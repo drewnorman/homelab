@@ -1,6 +1,9 @@
 # Separating infrastructure and application services
 
-Use a staged migration to keep DNS, identity and remote access available while moving workloads. Maintain a private inventory of physical interfaces, disks, addresses, device identities, backups and rollback commands.
+The [current deployment](../../README.md) runs services on one VM. Use this
+checklist if those roles move to separate hosts. Keep the inventory of
+interfaces, disks, addresses, device identities, backups and rollback
+commands private.
 
 1. **Establish a baseline.** Record the existing VM and storage bindings. Verify a restore from backup, independent console access and the current DNS and application paths. Stop if an OpenTofu plan would replace an existing VM or detach its data.
 2. **Change one dependency at a time.** Move the gateway separately from the application workloads. Test routing, DHCP, isolation and recovery with application hosts offline. Restore the previous gateway configuration if those checks fail.
