@@ -66,3 +66,16 @@ update-system *inputs:
 # Test operator commands against disposable fixtures.
 test-operations:
     bash tests/update-system.sh
+    bash tests/guest.sh
+
+# Inspect the running guest over SSH without activating a configuration.
+doctor:
+    bash scripts/doctor.sh
+
+# Activate the private system on lab-core over the LAN.
+deploy:
+    cd nix && nix run .#deploy-core
+
+# Activate the private system on lab-core over Tailscale.
+deploy-tailscale:
+    cd nix && nix run .#deploy-core-tailscale
