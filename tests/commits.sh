@@ -44,6 +44,44 @@ done
 commit 'docs: update guide'
 reject check HEAD~2..HEAD
 
+identities() { python3 -I "$root/scripts/commit_identity.py" "$1"; }
+identities HEAD
+identities HEAD..HEAD
+reject identities missing-base..HEAD
+
+GIT_AUTHOR_EMAIL='49699333+dependabot[bot]@users.noreply.github.com' \
+  GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' commit 'ci: update inputs'
+identities HEAD^!
+GIT_AUTHOR_EMAIL='fixture[other]@users.noreply.github.com' commit 'test: invalid suffix'
+reject identities HEAD^!
+GIT_AUTHOR_EMAIL='fixture[bot]@example.org' commit 'test: wrong domain'
+reject identities HEAD^!
+
+# A good tip must not hide an earlier bad author, even with a local mailmap.
+private=fixture@example.org
+base=$(git rev-parse HEAD)
+GIT_AUTHOR_EMAIL=$private commit 'feat: private author'
+author=$(git rev-parse --short=12 HEAD)
+commit 'docs: valid tip'
+printf 'Fixture <test@users.noreply.github.com> <%s>\n' "$private" > .mailmap
+if identities "$base..HEAD" >report 2>&1; then exit 1; fi
+grep -q "$author has a non-noreply author" report
+if grep -Fq "$private" report; then exit 1; fi
+identities HEAD^!
+
+# GitHub's service committer is allowed, but merge authors still need noreply.
+git switch -qc second
+commit 'fix: update service'
+git switch -q master
+GIT_AUTHOR_EMAIL=$private GIT_COMMITTER_EMAIL=noreply@github.com git merge -q --no-ff second
+if identities HEAD^! >report 2>&1; then exit 1; fi
+grep -q 'non-noreply author' report
+if grep -Eq 'committer|fixture@example.org' report; then exit 1; fi
+GIT_COMMITTER_EMAIL=$private commit 'docs: private committer'
+if identities HEAD^! >report 2>&1; then exit 1; fi
+grep -q 'non-noreply committer' report
+if grep -Fq "$private" report; then exit 1; fi
+
 # Simulate a caller with an existing staged edit and explicit repository paths.
 git add scripts
 snapshot() {
@@ -61,4 +99,4 @@ before=$(snapshot)
   git -c user.email=nested@example.org commit -qm 'test: nested' --allow-empty
 )
 [[ $(snapshot) == "$before" ]]
-echo 'Commit hook, range and Git isolation tests passed.'
+echo 'Commit hook, range, identity and Git isolation tests passed.'

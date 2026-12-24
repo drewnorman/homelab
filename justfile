@@ -2,6 +2,7 @@ set dotenv-load := false
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 nixfmt := "git ls-files -z -- '*.nix' | nix shell -f scripts/pkgs.nix nixfmt -c xargs -0 -r nixfmt"
+python_env := "nix shell -f scripts/pkgs.nix python3 -c"
 
 # List the available commands.
 default:
@@ -53,8 +54,9 @@ check-privacy:
 check-publish base="origin/master":
     nix shell -f scripts/privacy-tools.nix -c python3 -I scripts/check-privacy.py --publish {{quote(base)}}
 
-# Check outgoing Conventional Commit subjects.
+# Check outgoing identities and Conventional Commit subjects.
 check-commits base="origin/master":
+    {{python_env}} python3 -I scripts/commit_identity.py {{quote(base + "..HEAD")}}
     scripts/check-conventional-commits.sh --range {{quote(base + "..HEAD")}}
 
 # Exercise the privacy scanner and secret bootstrap in a temporary repository.
@@ -63,7 +65,7 @@ test-privacy:
 
 # Exercise the commit hook and history validator in a temporary repository.
 test-commits:
-    bash tests/commits.sh
+    {{python_env}} bash tests/commits.sh
 
 # Update selected guest inputs (default nixpkgs), check and compare without deploying.
 [positional-arguments]

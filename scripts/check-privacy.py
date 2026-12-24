@@ -16,6 +16,10 @@ import tempfile
 from PIL import Image
 import yaml
 
+# Isolated Python omits the script directory from the import path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from commit_identity import is_noreply
+
 
 RULES = {
     "MAC address": rb"(?i)(?<![0-9a-f])(?:[0-9a-f]{2}[:_]){5}[0-9a-f]{2}(?![0-9a-f])",
@@ -35,7 +39,6 @@ PRIVATE = re.compile(
     r"household-(?:status|automations)\.yaml|[^/]+\.(?:tfstate(?:\..*)?|tfvars(?:\.json)?|"
     r"tfbackend(?:\.json)?|tfplan|plan|pem|key|p12|pfx|sqlite\d*|log|bak|pcapng?|har|ovpn))$"
 )
-NOREPLY = rb"[\w+-]+@users\.noreply\.github\.com"
 EMAIL = re.compile(rb"(?i)\b[\w.+-]+@([a-z0-9][a-z0-9.-]*\.[a-z]{2,})\b")
 NETWORKS = [ipaddress.ip_network(s) for s in (
     "10." "0.0.0/8", "172." "16.0.0/12", "192." "168.0.0/16", "100." "64.0.0/10",
@@ -116,7 +119,7 @@ def inspect(path, data, rules):
         break
     for match in EMAIL.finditer(data):
         address = match[0].lower()
-        if (re.fullmatch(NOREPLY, address) or address in (b"git@github.com", b"noreply@github.com", b"getty@tty1.service")
+        if (is_noreply(address) or address in (b"git@github.com", b"getty@tty1.service")
                 or match[1].lower() in (b"example.org", b"example.com", b"example.net", b"example.invalid")
                 or re.fullmatch(rb"\d+\.service", match[1])):
             continue
@@ -238,7 +241,7 @@ def check(records):
             header, _, data = data.partition(b"\n\n")
             emails = re.findall(rb"(?m)^(?:author|committer|tagger) .* <([^>]*)>", header)
             expected = 1 if header.startswith(b"object ") else 2
-            if len(emails) != expected or not all(re.fullmatch(NOREPLY, v) or v == b"noreply@github.com" for v in emails):
+            if len(emails) != expected or not all(is_noreply(v) for v in emails):
                 findings["non-noreply commit identity"] += 1
                 first.setdefault("non-noreply commit identity", where)
         for rule in inspect(path or "", data, rules):

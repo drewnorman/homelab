@@ -11,7 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Each master push audits a distinct range. A later push cannot cover it.
+  group: ci-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,7 +28,7 @@ jobs:
       - name: Test the commit hook and history validator
         run: bash tests/commits.sh
 
-      - name: Check conventional commits
+      - name: Check commit identities and conventional subjects
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           TIP_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -45,6 +46,7 @@ jobs:
           if [[ -n $BASE_SHA && ! $BASE_SHA =~ ^0+$ ]]; then
             range="$BASE_SHA..$TIP_SHA"
           fi
+          python3 -I scripts/commit_identity.py "$range"
           scripts/check-conventional-commits.sh --range "$range"
 
   nix:

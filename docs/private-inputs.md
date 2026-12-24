@@ -109,6 +109,12 @@ Use `just check-publish full` for every commit reachable from HEAD.
 history. They inspect identities, messages and intermediate files. The
 recipes never fetch or push Git refs.
 
+The `commits` CI job checks the recorded author and committer of every
+commit in the selected range, including merges. Only non-merge commits
+need conventional subjects. On pull requests CI checks the proposed
+commits. On pushes to `master` it also audits the newly published merge
+identity. Failures identify the commit and field without printing addresses.
+
 The pre-push hook reads Git's proposed ref updates and checks each outgoing
 tip, even when it differs from HEAD. It compares existing refs with the
 advertised remote tip. For new branches and tags it uses the local tracking
