@@ -21,6 +21,22 @@ The control plane is intentionally split by ownership:
 
 Reproducibility comes from the checked-in OpenTofu configuration, Nix flake, host metadata, service modules, and encrypted sops files. Runtime content such as media files and application databases is intentionally outside the declarative source of truth unless a service module explicitly manages it.
 
+### Finding the lab-core configuration
+
+Start with [default.nix](nix/hosts/core/default.nix) for the module list, host packages, Podman backend, and ordered directory rules. Modules in [nix/hosts/core/](nix/hosts/core/) keep service definitions, startup scripts, and secret declarations together. [settings.nix](nix/hosts/core/settings.nix) holds values shared across modules, including local service endpoints and the SSD device path.
+
+| Area | Files under `nix/hosts/core/` |
+| --- | --- |
+| DNS, Tailscale, firewall and storage | `networking.nix`, `storage.nix` |
+| LLDAP, Authelia, nginx and ACME | `identity.nix`, `ingress.nix` |
+| Portal and configuration shared by Dashy and nginx | `dashy.nix`, `dashy-config.nix` |
+| Metrics, alerts, Grafana, logs and network probes | `monitoring.nix`, `dashboards.nix`, `logging.nix`, `network-monitoring.nix`, `network-snmp.nix` |
+| Home automation, cameras, voice and AI | `home-assistant.nix`, `mqtt.nix`, `frigate.nix`, `voice.nix`, `ai.nix` |
+| Media services, plugins, subtitles and downloads | `jellyfin.nix`, `media.nix`, `bazarr.nix`, `qbittorrent.nix` |
+| API provisioning across media applications | `media-integrations.nix` |
+
+The [service memory collector](nix/modules/service-memory.nix) runs on the host. Its Grafana panels live in [dashboards.nix](nix/hosts/core/dashboards.nix).
+
 ## Prerequisites
 
 - OpenTofu installed locally
@@ -179,7 +195,7 @@ store rebuild behavior of one-shot containers.
 
 If stale provider-managed resources from optional Cloudflare or Tailscale management remain in state while those integrations are disabled, remove those stale state entries or re-enable the matching credentials before expecting a full clean plan.
 
-External SSD media for Jellyfin and the Arr stack is kept outside the VM root disk. OpenTofu attaches the external SSD partition to `core_vm_id` with a root-only Proxmox `qm set` provisioner, and NixOS mounts it by filesystem UUID; see [terraform/core-vm.tf]($HOME/terraform/core-vm.tf:1) and [nix/hosts/core/default.nix]($HOME/nix/hosts/core/default.nix:422).
+Jellyfin and the Arr stack store media on an external SSD. [OpenTofu](terraform/core-vm.tf) attaches the external SSD partition to `core_vm_id` with a root-only Proxmox `qm set` provisioner. [NixOS](nix/hosts/core/storage.nix) mounts it by filesystem UUID and sets up the media and download bind mounts.
 
 ### VM Template Assumptions
 
@@ -578,7 +594,7 @@ OpenTofu can manage public Cloudflare DNS records. The checked-in example includ
 
 The NixOS core module requests a certificate for both `lab.example.org` and `*.lab.example.org` and wires that certificate into nginx.
 
-Additional app hostnames should be added to the nginx virtual hosts in [nix/hosts/core/default.nix]($HOME/nix/hosts/core/default.nix:1021). The wildcard DNS rewrite means any `*.lab.example.org` hostname will already resolve to `lab-core`; you only need to tell nginx which upstream each hostname should proxy to.
+Add new app hostnames to the nginx virtual hosts in [ingress.nix](nix/hosts/core/ingress.nix). The wildcard DNS rewrite already resolves `*.lab.example.org` to `lab-core`. Choose the upstream and authentication policy for each new virtual host.
 
 Home Assistant voice services expect the Proxmox VM CPU type to expose the host
 instruction set. Keep `core_vm_cpu_type = "host"` unless the replacement CPU
@@ -715,6 +731,6 @@ If the SSD is replaced:
 
 1. Attach or pass through the SSD to the VM.
 2. Confirm the stable device path with `ls -l /dev/disk/by-label /dev/disk/by-uuid`.
-3. Update `externalStorage.device` in [nix/hosts/core/default.nix]($HOME/nix/hosts/core/default.nix:422).
+3. Update `externalStorageDevice` in [settings.nix](nix/hosts/core/settings.nix). The NixOS mount and Frigate's pre-start UUID check both use this path.
 4. Deploy `.#core`.
 5. Point Jellyfin, Radarr, and Sonarr at `/srv/media/movies` and `/srv/media/tv`.
