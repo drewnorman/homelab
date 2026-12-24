@@ -68,7 +68,6 @@ variable "dns_servers" {
 variable "search_domain" {
   description = "Search domain configured in guests."
   type        = string
-  default     = "lab.example.org"
 }
 
 variable "ssh_public_key" {
@@ -128,7 +127,11 @@ variable "core_vm_disk_gb" {
 variable "core_vm_media_disk_path" {
   description = "Stable Proxmox host path for the external media SSD partition passed through to lab-core."
   type        = string
-  default     = "/dev/disk/by-uuid/00000000-0000-0000-0000-000000000000"
+
+  validation {
+    condition     = can(regex("^/dev/disk/by-uuid/[0-9a-fA-F-]+$", var.core_vm_media_disk_path))
+    error_message = "Set the media partition path using its filesystem UUID."
+  }
 }
 
 variable "core_vm_cores" {
@@ -222,7 +225,6 @@ variable "enable_cloudflare_dns" {
 variable "cloudflare_zone_name" {
   description = "Cloudflare-managed apex domain."
   type        = string
-  default     = "example.org"
 }
 
 variable "cloudflare_zone_id" {
@@ -265,7 +267,7 @@ variable "cloudflare_dns_records" {
         value = "letsencrypt.org"
       }
       ttl     = 3600
-      comment = "Allow Let's Encrypt certificates for example.org"
+      comment = "Allow Let's Encrypt certificates for the zone"
       proxied = false
     },
     {
@@ -278,7 +280,7 @@ variable "cloudflare_dns_records" {
         value = "letsencrypt.org"
       }
       ttl     = 3600
-      comment = "Allow Let's Encrypt certificates for lab.example.org"
+      comment = "Allow Let's Encrypt certificates for the lab subdomain"
       proxied = false
     },
     {
@@ -291,7 +293,7 @@ variable "cloudflare_dns_records" {
         value = "letsencrypt.org"
       }
       ttl     = 3600
-      comment = "Allow Let's Encrypt wildcard certificates for lab.example.org"
+      comment = "Allow Let's Encrypt wildcard certificates for the lab subdomain"
       proxied = false
     }
   ]

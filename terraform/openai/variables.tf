@@ -1,3 +1,8 @@
+variable "notification_email" {
+  description = "Recipient for project budget alerts."
+  type        = string
+}
+
 variable "enable_hosted_tool_permissions" {
   description = "Manage project hosted-tool permissions after the organization policies have been changed from all projects to selected projects."
   type        = bool

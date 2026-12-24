@@ -1,3 +1,5 @@
+notification_email = "billing@example.org"
+
 # Keep the hosted-tool resource disabled during the first-stage apply. Before
 # enabling it, change every applicable organization hosted-tool policy from
 # "all projects" to "selected projects" in the OpenAI dashboard.

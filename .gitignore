@@ -5,8 +5,6 @@
 # Plaintext household configuration must not return to the public tree.
 /nix/assets/homeassistant/household-automations.yaml
 /nix/assets/homeassistant/household-status.yaml
-terraform.tfvars
-terraform/openai/terraform.tfvars
 .ansible/
 .uv-cache/
 .venv/
@@ -32,3 +30,27 @@ result-*
 nix/result
 nix/result-*
 nix/artifacts/
+
+# Local deployment inputs, credentials, exports and diagnostic captures
+.env.*
+!.env.example
+.aws/
+*.tfvars
+*.tfvars.json
+*.tfbackend
+*.tfplan
+*.plan
+plan.out
+*.pem
+*.key
+*.p12
+*.pfx
+*.har
+*.pcap
+*.pcapng
+*.log
+*.sqlite*
+*.bak
+__pycache__/
+*.ovpn
+*.tfbackend.json

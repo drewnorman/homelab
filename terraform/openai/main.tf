@@ -65,7 +65,7 @@ resource "openai_project_spend_alert" "monthly_email" {
   currency                        = "USD"
   interval                        = "month"
   notification_channel_type       = "email"
-  notification_channel_recipients = ["primary@example.org"]
+  notification_channel_recipients = [var.notification_email]
   notification_channel_subject_prefix = format(
     "homelab-ai-production (%s)",
     each.key,

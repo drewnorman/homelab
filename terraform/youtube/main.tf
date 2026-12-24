@@ -1,4 +1,7 @@
-variable "project_id" { type = string }
+variable "project_id" {
+  description = "Google Cloud project for the YouTube API key."
+  type        = string
+}
 
 provider "google" {
   project               = var.project_id
