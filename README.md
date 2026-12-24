@@ -37,6 +37,8 @@ Start with [default.nix](nix/hosts/core/default.nix) for the module list, host p
 
 The [service memory collector](nix/modules/service-memory.nix) runs on the host. Its Grafana panels live in [dashboards.nix](nix/hosts/core/dashboards.nix).
 
+The [service migration guide](docs/service-migration.md) covers splitting the roles across hosts. Keep the deployment-specific sequence and recovery details private.
+
 ## Prerequisites
 
 - OpenTofu installed locally
@@ -44,7 +46,7 @@ The [service memory collector](nix/modules/service-memory.nix) runs on the host.
 - A NixOS cloud-init VM template in Proxmox for `lab-core`
 - A local `.env` file exporting secret `TF_VAR_*` values plus `TF_VAR_ssh_public_key`
 - A private `terraform/terraform.tfvars` for Proxmox and OpenTofu deployment settings
-- A private `.secrets/household-network.json` for NixOS deployment settings
+- Private `.secrets/household-network.json` and `.secrets/deployment.json` files for NixOS, plus `.secrets/gcs.tfbackend` for the state bucket
 - An OpenAI Admin API key exported as `OPENAI_ADMIN_KEY` when operating `terraform/openai`
 
 ## Secrets
@@ -52,11 +54,14 @@ The [service memory collector](nix/modules/service-memory.nix) runs on the host.
 On a new checkout, copy the example inputs and replace their documentation values before deploying. Preserve existing private configuration when updating a deployment:
 
 ```sh
+umask 077
+cp -n .env.example .env
 cp -n terraform/terraform.tfvars.example terraform/terraform.tfvars
 install -d -m 0700 .secrets
 cp -n nix/lib/household-network.example.json .secrets/household-network.json
-chmod 0600 .secrets/household-network.json
-"$EDITOR" terraform/terraform.tfvars .secrets/household-network.json .env
+cp -n nix/lib/deployment.example.json .secrets/deployment.json
+cp -n terraform/gcs.tfbackend.example .secrets/gcs.tfbackend
+"$EDITOR" terraform/terraform.tfvars .secrets/household-network.json .secrets/deployment.json .secrets/gcs.tfbackend .env
 set -a
 source .env
 set +a
@@ -65,7 +70,24 @@ set +a
 Keep the VM address, gateway, and legacy Tailscale routes consistent across both
 private files. Use the existing split-DNS address and route approvals during the
 Tailscale hold. CI evaluates NixOS with the checked-in example. Deployments use
-the private JSON.
+both private JSON files. The example domain `lab.example.org` stands for your
+own DNS zone throughout this guide. Match `domain` to `search_domain`, the SSH
+authorized keys to the provisioning key and `externalStorageDevice` to
+`core_vm_media_disk_path`. Put these settings in ignored inputs. Nix can copy
+them to its store, so keep passwords and tokens in SOPS.
+
+The `primary` and `secondary` slots map the two existing Home Assistant accounts
+to their LLDAP password fields. Keep each username paired with its encrypted
+password. Group `ai_users` permits access to Open WebUI and `ai_admins` selects
+the admin role. Provisioning adds memberships. Revoke obsolete memberships
+in LLDAP and renew sessions when reducing access.
+
+Run `nix/secrets/setup.sh` with Python 3 and SOPS for initial bootstrap only.
+It reads a trusted local `.env`, prompts for missing passwords and skips
+existing files. Use `sops` from `nix/` to edit individual credentials.
+`--force` requires decryption access and regenerates managed keys. It retains
+existing OpenAI and Grafana keys and unrelated fields. Each
+file is replaced individually, so an error can leave earlier files updated.
 
 Provisioned guests are managed over SSH keys only. `TF_VAR_ssh_public_key` is injected during provisioning as the launch/bootstrap key, and deploy-rs uses that key to connect as `root`.
 
@@ -80,11 +102,22 @@ automation and dashboard assets are deployed from SOPS-encrypted files under
 add plaintext exports, saved OpenTofu plans or state, or credential values to
 Git. Public SSH keys and age recipients are identifiers, not private keys.
 
-Before publishing a change, scan all reachable history with Gitleaks:
+Stage the intended files and run `just check-privacy` before building. The
+[scanner](scripts/check-privacy.py) reads the index and tracked working files
+independently. Untracked files are outside its scope. Run `just test-privacy`
+for the synthetic tests. The tools use the locked Nixpkgs input.
 
-```sh
-gitleaks git --redact=100 --log-opts='--all' .
-```
+Once committed, verify your upstream reference and run `just check-publish`
+for `origin/master..HEAD`, or pass another verified ancestor. Use
+`just check-publish full` for every commit reachable from HEAD. Publication
+checks require a clean tracked checkout and full history. They inspect commit
+identities, messages and intermediate files. No command pushes or fetches Git refs.
+
+Both checks run Gitleaks and look for private identifiers, password hashes,
+image metadata, unexpected secret files and SOPS recipient mismatches. They
+suppress matched lines and never decrypt credentials. Review filenames,
+topology, roles, images and nonstandard inputs separately. A passing check
+does not cover other branches, tags or GitHub pull request references.
 
 ## Usage
 
@@ -113,12 +146,11 @@ curl --cacert "$SSL_CERT_FILE" "$PROXMOX_API_URL"
 Then run:
 
 ```sh
-cd terraform
-tofu init
-tofu fmt
-tofu validate
-tofu plan
-tofu apply
+tofu -chdir=terraform init -backend-config=../.secrets/gcs.tfbackend
+tofu -chdir=terraform fmt
+tofu -chdir=terraform validate
+tofu -chdir=terraform plan
+tofu -chdir=terraform apply
 ```
 
 The OpenAI project has an isolated root and state prefix. Its staged rollout,
@@ -126,9 +158,10 @@ dashboard-only billing prerequisites, key bootstrap, and negative tests are
 documented in private operational notes:
 
 ```sh
-cp terraform/openai/terraform.tfvars.example terraform/openai/terraform.tfvars
+cp -n terraform/openai/terraform.tfvars.example terraform/openai/terraform.tfvars
 export OPENAI_ADMIN_KEY='...'
-tofu -chdir=terraform/openai init
+"$EDITOR" terraform/openai/terraform.tfvars
+tofu -chdir=terraform/openai init -backend-config=../../.secrets/gcs.tfbackend
 tofu -chdir=terraform/openai plan -out=tfplan-openai
 tofu -chdir=terraform/openai apply tfplan-openai
 scripts/bootstrap-openai-key.sh
@@ -138,6 +171,16 @@ Do not commit `terraform/openai/terraform.tfvars`, a saved plan, or any OpenAI
 key. The project and service account use `prevent_destroy`; removing either
 guard requires an intentional configuration change and a dedicated plan.
 
+The YouTube root needs its own private project ID. Copy
+`terraform/youtube/terraform.tfvars.example` to `terraform/youtube/terraform.tfvars`
+and set `project_id`. Initialize from the repository root with
+`tofu -chdir=terraform/youtube init -backend-config=../../.secrets/gcs.tfbackend`.
+All three roots share the bucket input and retain separate state prefixes.
+When updating an existing checkout, keep the original bucket, project and
+notification address. Stop if initialization proposes migrating state.
+Ignored `*.auto.tfvars` files can supply individual settings without editing
+an existing `terraform.tfvars`. Back up all private inputs outside Git.
+
 After OpenTofu provisions `lab-core`, deploy the consolidated NixOS host:
 
 ```sh
@@ -146,7 +189,7 @@ nix run .#deploy-core
 ```
 
 The deploy apps read `../.secrets/household-network.json` from the `nix/`
-directory. Set `HOMELAB_NETWORK_CONFIG` to an alternate file if needed. The LAN
+directory and require `deployment.json` alongside it. Set `HOMELAB_NETWORK_CONFIG` to an alternate network file if needed. The LAN
 target uses the static VM address from that file. Do not upload private
 deployment builds to a public binary cache. The deploy-rs CLI and its Nix 2.30 runtime
 come from the flake-locked nixpkgs binary cache; the compatible runtime avoids
@@ -154,7 +197,7 @@ the deploy-rs failure with Nix 2.33 and newer. The deploy-rs input remains the
 source of activation helpers and deployment checks.
 
 GitHub Actions runs CI on pull requests to `master` and on pushes to `master`.
-CI checks the Nix flake, builds the `core` system closure, and validates the
+CI checks tracked content and runs the privacy tests, checks the Nix flake, builds the `core` system closure, and validates the
 OpenTofu configuration without touching remote state. CI also requires
 Conventional Commit subjects for pushed or pull-request commits. To enable the
 same check locally, run:
@@ -195,11 +238,11 @@ store rebuild behavior of one-shot containers.
 
 If stale provider-managed resources from optional Cloudflare or Tailscale management remain in state while those integrations are disabled, remove those stale state entries or re-enable the matching credentials before expecting a full clean plan.
 
-Jellyfin and the Arr stack store media on an external SSD. [OpenTofu](terraform/core-vm.tf) attaches the external SSD partition to `core_vm_id` with a root-only Proxmox `qm set` provisioner. [NixOS](nix/hosts/core/storage.nix) mounts it by filesystem UUID and sets up the media and download bind mounts.
+Jellyfin and the Arr stack store media on an external SSD. [OpenTofu](terraform/core-vm.tf) attaches the external partition to `core_vm_id` with a root-only Proxmox `qm set` provisioner. [NixOS](nix/hosts/core/storage.nix) mounts it by filesystem UUID and sets up the media and download bind mounts.
 
 ### VM Template Assumptions
 
-The `core` NixOS host defaults are recorded in [nix/lib/hosts.nix]($HOME/nix/lib/hosts.nix:2):
+The `core` NixOS host defaults are recorded in [nix/lib/hosts.nix](nix/lib/hosts.nix):
 
 - network interface: `ens18`
 - boot device: `/dev/vda`
@@ -342,7 +385,7 @@ After flashing each Thingino Wyze v3 camera:
    and edit the encrypted secret with:
 
    ```sh
-   SOPS_AGE_KEY_CMD='ssh-to-age -private-key -i $HOME/.ssh/id_ed25519' sops secrets/frigate.yaml
+   SOPS_AGE_KEY_CMD="ssh-to-age -private-key -i $HOME/.ssh/id_ed25519" sops secrets/frigate.yaml
    ```
 
    The operator age recipient was derived from that SSH key, but plain
@@ -571,10 +614,9 @@ The wildcard certificate is issued with DNS-01 validation through Cloudflare usi
 The domain `example.org` is hosted on Cloudflare DNS. In the single VM layout, `lab-core` issues and renews the trusted certificate with Cloudflare's API.
 
 1. In Cloudflare, create an API token with Zone:Read and DNS:Edit for `example.org`.
-2. Set `EDGE_ACME_EMAIL`, `CLOUDFLARE_DNS_API_TOKEN`, `CLOUDFLARE_API_TOKEN`, and the matching `TF_VAR_...` export in `.env`, then source `.env` before running OpenTofu or deploying NixOS.
+2. Set `acmeEmail` in `.secrets/deployment.json`. Set `CLOUDFLARE_DNS_API_TOKEN`, `CLOUDFLARE_API_TOKEN`, and the matching `TF_VAR_...` export in `.env`, then source `.env` before running OpenTofu or deploying NixOS.
 
 ```sh
-export EDGE_ACME_EMAIL="primary@example.org"
 export CLOUDFLARE_DNS_API_TOKEN="replace-me"
 export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_DNS_API_TOKEN}"
 export TF_VAR_cloudflare_api_token="${CLOUDFLARE_DNS_API_TOKEN}"
@@ -715,22 +757,23 @@ Jellyfin runs on `lab-core`. Its service data lives under the VM root disk, whil
 - `/srv/storage/external/media` is bind-mounted to `/srv/media`
 - `/srv/storage/external/downloads` is bind-mounted to `/srv/downloads`
 
-Current Proxmox attachment:
-
-```sh
-qm set 120 --scsi1 /dev/disk/by-uuid/00000000-0000-0000-0000-000000000000,backup=0,discard=on,ssd=1
-```
-
-Current NixOS mount source:
-
-```sh
-/dev/disk/by-uuid/00000000-0000-0000-0000-000000000000
-```
+Use the same stable `/dev/disk/by-uuid/` path for both Proxmox and NixOS.
 
 If the SSD is replaced:
 
 1. Attach or pass through the SSD to the VM.
 2. Confirm the stable device path with `ls -l /dev/disk/by-label /dev/disk/by-uuid`.
-3. Update `externalStorageDevice` in [settings.nix](nix/hosts/core/settings.nix). The NixOS mount and Frigate's pre-start UUID check both use this path.
+3. Update `externalStorageDevice` in `.secrets/deployment.json` and `core_vm_media_disk_path` in private OpenTofu inputs. The NixOS mount and Frigate's pre-start UUID check both use this path.
 4. Deploy `.#core`.
 5. Point Jellyfin, Radarr, and Sonarr at `/srv/media/movies` and `/srv/media/tv`.
+
+
+## Optional Proxmox helpers
+
+The `scripts/proxmox-*` units and scripts are standalone examples for laptop
+console blanking and detached bridge uplinks. Install matching Python scripts
+under `/usr/local/libexec`. The recovery unit reads a root-owned
+`/etc/proxmox-uplink-recovery.env` containing `UPLINK`, `BRIDGE` and
+`TAGGED_VLANS` (a quoted space-separated list). Verify those values against
+the host configuration before enabling the timer. Existing installed units
+are independent of this checkout.
