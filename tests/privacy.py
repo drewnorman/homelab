@@ -32,8 +32,8 @@ with tempfile.TemporaryDirectory() as tmp:
             raise AssertionError(f"Unexpected exit {result.returncode} from {args[0]}")
         return result
 
-    def scan(*args, expected=()):
-        result = run(sys.executable, "-I", scanner, *args, ok=not expected)
+    def scan(*args, expected=(), input=None):
+        result = run(sys.executable, "-I", scanner, *args, ok=not expected, input=input)
         for label in expected:
             assert label.encode() in result.stderr, result.stderr
         assert all(value not in result.stdout + result.stderr for value in private)
@@ -53,12 +53,45 @@ with tempfile.TemporaryDirectory() as tmp:
     run("git", "add", "config")
     file.write_text("clean\n")
     scan(expected=reasons)
-    run("git", "-c", "user.email=test@example.org", "commit", "-qm", "temporary")
+    run("git", "-c", "user.email=test@example.org", "commit", "-qm", "feat: temporary")
     run("git", "add", "config")
-    run("git", "commit", "-qm", "remove sensitive data")
+    run("git", "commit", "-qm", "fix: remove sensitive data")
     scan()
     scan("--publish", "base", expected=(*reasons, "non-noreply commit identity"))
     scan("--publish", "HEAD~1")
+    # Feed the pre-push protocol directly. No remote or network is involved.
+    def oid(ref):
+        return run("git", "rev-parse", ref).stdout.strip()
+
+    zero = b"0" * len(oid("HEAD"))
+    def update(tip, old=zero):
+        return b"refs/heads/local " + tip + b" refs/heads/topic " + old + b"\n"
+
+    def push(data, *expected):
+        scan("--pre-push", "origin", input=data, expected=expected)
+
+    good = update(oid("HEAD"), oid("HEAD~1"))
+    file.write_bytes(private[1])
+    push(b"")
+    push(update(zero, oid("HEAD")))
+    push(good)
+    scan("--publish", "HEAD~1", expected=("Commit or set aside",))
+    run("git", "restore", "config")
+    push(update(oid("HEAD")), "Missing publication base")
+    push(update(oid("HEAD"), b"1" * len(zero)), "Missing publication base")
+    run("git", "update-ref", "refs/remotes/origin/master", "base")
+    push(good + update(oid("HEAD")), *reasons)
+    push(update(oid("HEAD")) + update(oid("HEAD~1")), "non-noreply commit identity (1)")
+    run("git", "update-ref", "refs/remotes/origin/master", "HEAD")
+    run("git", "commit", "-q", "--allow-empty", "-m", "invalid subject")
+    bad_tip = oid("HEAD")
+    run("git", "checkout", "-q", "--detach", "origin/master")
+    run("git", "commit", "-q", "--allow-empty", "-m", "docs: clean branch")
+    push(update(oid("HEAD")))
+    push(update(oid("HEAD")) + update(bad_tip), "Invalid conventional commit")
+    run("git", "tag", "-a", "annotated", "-m", private[1])
+    push(update(oid("annotated")), "email address")
+
     meta = PngImagePlugin.PngInfo()
     meta.add_text("exif:GPSLatitude", "synthetic")
     Image.new("RGB", (1, 1)).save("logo.png", pnginfo=meta)

@@ -7,6 +7,14 @@ private operational notes. Back up all three independently. Git ignores
 
 ## Prepare a checkout
 
+Run `just install-hooks` from the repository root to set the checkout's
+`core.hooksPath` to `.githooks`. This enables both the commit and pre-push
+checks. Use a complete Conventional Commit subject on the first line, such
+as `fix(storage): check media mounts`. Git merges and standard `Revert` and
+`Reapply` subjects are supported. Use your GitHub noreply email for authors,
+committers and annotated taggers. Check the effective identities with
+`git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT` before committing.
+
 For an existing lab, restore the private inputs from backup. For a new
 installation, run these commands from the repository root in Bash. Replace
 the examples, including `lab.example.org`, before using them.
@@ -92,14 +100,27 @@ Stage the intended files and run `just check-privacy` before building. The
 independently. Untracked files are outside its scope. Run `just test-privacy`
 for the synthetic tests. The tools use the locked Nixpkgs input.
 
-Once committed, verify your upstream reference and run `just check-publish`
-for `origin/master..HEAD`, or pass another verified ancestor. Use
-`just check-publish full` for every commit reachable from HEAD. Publication
-checks require a clean tracked checkout and full history. They inspect commit
-identities, messages and intermediate files. No command pushes or fetches Git refs.
+After committing, verify your local `origin/master` and run `just preflight`.
+It runs `just check-commits` and `just check-publish` for `origin/master..HEAD`
+before the [local checks and guest build](deployment.md#check-a-change).
+Pass a different verified ancestor to any of these three commands if needed.
+Use `just check-publish full` for every commit reachable from HEAD.
+`check-publish` and `preflight` require a clean tracked checkout and full
+history. They inspect identities, messages and intermediate files. The
+recipes never fetch or push Git refs.
+
+The pre-push hook reads Git's proposed ref updates and checks each outgoing
+tip, even when it differs from HEAD. It compares existing refs with the
+advertised remote tip. For new branches and tags it uses the local tracking
+ref for that remote's `master`. Fetch and verify that base first. Missing
+bases, a new remote `master` and non-commit targets stop publication.
+The hook scans annotated tag messages and tagger identities too. It needs
+full history for outgoing objects but allows unrelated staged or unstaged
+edits. Empty and deletion-only updates have no content to scan. The hook
+does not build the guest.
 
 Both checks run Gitleaks and look for private identifiers, password hashes,
 image metadata, unexpected secret files and SOPS recipient mismatches. They
 suppress matched lines and never decrypt credentials. Review filenames,
 topology, roles, images and nonstandard inputs separately. A passing check
-does not cover other branches, tags or GitHub pull request references.
+covers only the files or revisions inspected.

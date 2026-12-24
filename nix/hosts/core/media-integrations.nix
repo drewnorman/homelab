@@ -6,8 +6,22 @@ in
 {
   systemd.services.media-stack-config = {
     description = "Configure media automation service integrations";
-    after = [ "seerr.service" "radarr.service" "sonarr.service" "qbittorrent.service" "prowlarr.service" "podman-flaresolverr.service" ];
-    wants = [ "seerr.service" "radarr.service" "sonarr.service" "qbittorrent.service" "prowlarr.service" "podman-flaresolverr.service" ];
+    after = [
+      "seerr.service"
+      "radarr.service"
+      "sonarr.service"
+      "qbittorrent.service"
+      "prowlarr.service"
+      "podman-flaresolverr.service"
+    ];
+    wants = [
+      "seerr.service"
+      "radarr.service"
+      "sonarr.service"
+      "qbittorrent.service"
+      "prowlarr.service"
+      "podman-flaresolverr.service"
+    ];
     wantedBy = [ "multi-user.target" ];
     serviceConfig = {
       Type = "oneshot";

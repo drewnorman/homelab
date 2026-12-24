@@ -1,4 +1,9 @@
-{ lib, pkgs, coreSettings, ... }:
+{
+  lib,
+  pkgs,
+  coreSettings,
+  ...
+}:
 
 let
   inherit (coreSettings) externalStorageDevice;
@@ -38,7 +43,10 @@ let
 
   externalStoragePermissions = pkgs.writeShellApplication {
     name = "external-storage-permissions";
-    runtimeInputs = [ pkgs.coreutils pkgs.findutils ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.findutils
+    ];
     text = ''
       set -euo pipefail
 
@@ -52,7 +60,9 @@ let
   };
 in
 {
-  users.groups.media = { gid = mediaGroup; };
+  users.groups.media = {
+    gid = mediaGroup;
+  };
 
   fileSystems = lib.optionalAttrs externalStorage.enable {
     ${externalStorage.mountPoint} = {

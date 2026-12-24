@@ -1,4 +1,10 @@
-{ lib, pkgs, hostMeta, coreSettings, ... }:
+{
+  lib,
+  pkgs,
+  hostMeta,
+  coreSettings,
+  ...
+}:
 
 let
   inherit (coreSettings) local syslogPort netflowPort;

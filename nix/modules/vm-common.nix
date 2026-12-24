@@ -1,5 +1,12 @@
 # Shared base configuration for the consolidated NixOS VM.
-{ lib, pkgs, deployment, hostMeta, modulesPath, ... }:
+{
+  lib,
+  pkgs,
+  deployment,
+  hostMeta,
+  modulesPath,
+  ...
+}:
 {
   imports = [
     "${modulesPath}/profiles/qemu-guest.nix"
@@ -22,24 +29,27 @@
   networking.useDHCP = false;
   networking.interfaces.${hostMeta.networkInterface or "ens18"}.ipv4.addresses = [
     {
-      address      = hostMeta.ip;
+      address = hostMeta.ip;
       prefixLength = 24;
     }
   ];
   networking.defaultGateway = hostMeta.gateway;
-  networking.nameservers    = [ hostMeta.gateway ];
+  networking.nameservers = [ hostMeta.gateway ];
 
   nix = {
     settings = {
-      experimental-features = [ "nix-command" "flakes" ];
-      auto-optimise-store   = true;
-      substituters          = [ "https://cache.nixos.org" ];
-      trusted-public-keys   = [ "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=" ];
+      experimental-features = [
+        "nix-command"
+        "flakes"
+      ];
+      auto-optimise-store = true;
+      substituters = [ "https://cache.nixos.org" ];
+      trusted-public-keys = [ "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=" ];
     };
     gc = {
       automatic = true;
-      dates     = "weekly";
-      options   = "--delete-older-than 14d";
+      dates = "weekly";
+      options = "--delete-older-than 14d";
     };
   };
 
@@ -49,12 +59,19 @@
   services.openssh = {
     enable = true;
     settings = {
-      PermitRootLogin        = "prohibit-password";
+      PermitRootLogin = "prohibit-password";
       PasswordAuthentication = false;
     };
     hostKeys = [
-      { type = "ed25519"; path = "/etc/ssh/ssh_host_ed25519_key"; }
-      { type = "rsa"; bits = 4096; path = "/etc/ssh/ssh_host_rsa_key"; }
+      {
+        type = "ed25519";
+        path = "/etc/ssh/ssh_host_ed25519_key";
+      }
+      {
+        type = "rsa";
+        bits = 4096;
+        path = "/etc/ssh/ssh_host_rsa_key";
+      }
     ];
   };
 
@@ -69,10 +86,14 @@
   sops.age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
 
   networking.firewall = {
-    enable            = true;
-    allowedTCPPorts   = [ 22 80 443 ];
-    allowedUDPPorts   = [ 53 ];
-    checkReversePath  = "loose";
+    enable = true;
+    allowedTCPPorts = [
+      22
+      80
+      443
+    ];
+    allowedUDPPorts = [ 53 ];
+    checkReversePath = "loose";
   };
 
   services.prometheus.exporters.node = {
@@ -91,11 +112,12 @@
   system.autoUpgrade.enable = false;
   assertions = [
     {
-      assertion = builtins.getEnv "HOMELAB_NETWORK_CONFIG" == "" || deployment.sshAuthorizedKeys != [];
+      assertion = builtins.getEnv "HOMELAB_NETWORK_CONFIG" == "" || deployment.sshAuthorizedKeys != [ ];
       message = "Private deployments require at least one SSH authorized key.";
     }
     {
-      assertion = builtins.match "/dev/disk/by-uuid/[0-9a-fA-F-]+" deployment.externalStorageDevice != null;
+      assertion =
+        builtins.match "/dev/disk/by-uuid/[0-9a-fA-F-]+" deployment.externalStorageDevice != null;
       message = "Use a stable filesystem UUID for the media disk.";
     }
   ];

@@ -140,18 +140,58 @@ def blob(oid):
     return git("cat-file", "blob", oid)
 
 
+def require_history():
+    if git("rev-parse", "--is-shallow-repository").strip() != b"false":
+        sys.exit("A complete checkout is required to check outgoing history.")
+
+
+def push_ranges(remote):
+    updates = [line.split() for line in sys.stdin]
+    outgoing = [(tip, target, old) for _, tip, target, old in updates if tip.strip("0")]
+    if not outgoing:
+        return  # No-op and deletion-only pushes publish no objects.
+    require_history()
+    commits = []
+    for tip, target, old in outgoing:
+        if not old.strip("0"):
+            if target == "refs/heads/master":
+                sys.exit("No remote master to compare against. Review the full history before publishing.")
+            old = f"refs/remotes/{remote}/master"
+        try:
+            base = git("rev-parse", "--verify", "--end-of-options", old + "^{commit}").strip().decode()
+        except sp.CalledProcessError:
+            sys.exit("Missing publication base. Fetch the remote and review its master and target refs.")
+        # Scan annotated tags too. Never silently peel away an unchecked message.
+        while git("cat-file", "-t", tip).strip() == b"tag":
+            tag = git("cat-file", "tag", tip)
+            yield tip[:10], None, tag, None
+            tip = tag.splitlines()[0].split()[1].decode()
+        git("cat-file", "-e", tip + "^{commit}")
+        revision = base + ".." + tip
+        validator = Path(__file__).with_name("check-conventional-commits.sh")
+        if sp.run([validator, "--range", revision]).returncode:
+            sys.exit("Outgoing commit validation failed.")
+        # Resolve each range independently so one ref's base cannot exclude
+        # another ref's commits. Inspect shared commits and blobs only once.
+        commits.extend(git("rev-list", "--reverse", revision).splitlines())
+    yield from trees(dict.fromkeys(commits))
+
+
 def history(base):
     if git("status", "--porcelain", "--untracked-files=no"):
         sys.exit("Commit or set aside tracked changes before checking publication.")
-    if git("rev-parse", "--is-shallow-repository").strip() != b"false":
-        sys.exit("A complete checkout is required to check outgoing history.")
+    require_history()
     revision = "HEAD"
     if base != "full":
         oid = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip()
         git("merge-base", "--is-ancestor", oid, "HEAD")
         revision = oid.decode() + "..HEAD"
+    yield from trees(git("rev-list", "--reverse", revision).splitlines())
+
+
+def trees(commits):
     seen = set()
-    for commit in git("rev-list", "--reverse", revision).splitlines():
+    for commit in commits:
         where = commit[:10].decode()
         yield where, None, git("cat-file", "commit", commit), None
         tree = {}
@@ -187,17 +227,18 @@ def tracked():
             yield label + " " + path, path, data, files.get(POLICY, b"")
 
 
-def check(base):
+def check(records):
     findings = Counter()
     first = {}
     contents = set()
-    for where, path, data, rules in history(base) if base else tracked():
+    for where, path, data, rules in records:
         if b"\0" not in data:
             contents.add(data)
         if path is None:
             header, _, data = data.partition(b"\n\n")
-            emails = re.findall(rb"(?m)^(?:author|committer) .* <([^>]*)>", header)
-            if len(emails) != 2 or not all(re.fullmatch(NOREPLY, v) or v == b"noreply@github.com" for v in emails):
+            emails = re.findall(rb"(?m)^(?:author|committer|tagger) .* <([^>]*)>", header)
+            expected = 1 if header.startswith(b"object ") else 2
+            if len(emails) != expected or not all(re.fullmatch(NOREPLY, v) or v == b"noreply@github.com" for v in emails):
                 findings["non-noreply commit identity"] += 1
                 first.setdefault("non-noreply commit identity", where)
         for rule in inspect(path or "", data, rules):
@@ -223,8 +264,16 @@ def check(base):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--publish", metavar="BASE", help="check BASE..HEAD or 'full' for all HEAD history")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--publish", metavar="BASE", help="check BASE..HEAD or 'full' for all HEAD history")
+    mode.add_argument("--pre-push", metavar="REMOTE", help="check the ref updates supplied by Git")
     try:
-        check(parser.parse_args().publish)
+        args = parser.parse_args()
+        if args.pre_push is not None:
+            check(push_ranges(args.pre_push))
+        elif args.publish is not None:
+            check(history(args.publish))
+        else:
+            check(tracked())
     except (sp.CalledProcessError, OSError):
         sys.exit("Unable to scan all files. Check the Git base, permissions and tools.")

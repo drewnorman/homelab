@@ -1,4 +1,9 @@
-{ config, pkgs, coreSettings, ... }:
+{
+  config,
+  pkgs,
+  coreSettings,
+  ...
+}:
 
 let
   inherit (coreSettings) grafanaHealthUrl;

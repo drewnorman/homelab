@@ -418,4 +418,4 @@ let
     ];
   };
 in
-  dashyConfig
+dashyConfig

@@ -1,4 +1,9 @@
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 {
   virtualisation.oci-containers.containers.flaresolverr = {
@@ -42,13 +47,30 @@
     fi
   '';
 
-  services.radarr = { enable = true; group = "media"; openFirewall = false; };
-  services.sonarr = { enable = true; group = "media"; openFirewall = false; };
-  systemd.services.radarr.unitConfig.RequiresMountsFor = [ "/srv/media" "/srv/downloads" ];
-  systemd.services.sonarr.unitConfig.RequiresMountsFor = [ "/srv/media" "/srv/downloads" ];
+  services.radarr = {
+    enable = true;
+    group = "media";
+    openFirewall = false;
+  };
+  services.sonarr = {
+    enable = true;
+    group = "media";
+    openFirewall = false;
+  };
+  systemd.services.radarr.unitConfig.RequiresMountsFor = [
+    "/srv/media"
+    "/srv/downloads"
+  ];
+  systemd.services.sonarr.unitConfig.RequiresMountsFor = [
+    "/srv/media"
+    "/srv/downloads"
+  ];
   systemd.services.radarr.serviceConfig.UMask = lib.mkForce "0002";
   systemd.services.sonarr.serviceConfig.UMask = lib.mkForce "0002";
-  services.prowlarr = { enable = true; openFirewall = false; };
+  services.prowlarr = {
+    enable = true;
+    openFirewall = false;
+  };
 
   systemd.services.prowlarr.preStart = ''
     cfg=/var/lib/prowlarr/config.xml

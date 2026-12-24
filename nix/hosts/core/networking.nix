@@ -1,7 +1,18 @@
-{ config, lib, hostMeta, coreSettings, ... }:
+{
+  config,
+  lib,
+  hostMeta,
+  coreSettings,
+  ...
+}:
 
 let
-  inherit (coreSettings) domain syslogPort netflowPort frigateContainerIp;
+  inherit (coreSettings)
+    domain
+    syslogPort
+    netflowPort
+    frigateContainerIp
+    ;
 in
 {
   # Use the gateway resolver for local and public names.
@@ -32,9 +43,12 @@ in
     enable = true;
     authKeyFile = config.sops.secrets.tailscale-auth-key.path;
     useRoutingFeatures = "server";
-    extraUpFlags = [ "--accept-dns=false" ]
-      ++ lib.optional (hostMeta.tailscaleRoutes != [])
-        "--advertise-routes=${lib.concatStringsSep "," hostMeta.tailscaleRoutes}";
+    extraUpFlags = [
+      "--accept-dns=false"
+    ]
+    ++ lib.optional (
+      hostMeta.tailscaleRoutes != [ ]
+    ) "--advertise-routes=${lib.concatStringsSep "," hostMeta.tailscaleRoutes}";
   };
 
   services.adguardhome = {
@@ -44,7 +58,7 @@ in
     port = 3001;
     mutableSettings = false;
     settings = {
-      users = [];
+      users = [ ];
       dns = {
         bind_hosts = [ "0.0.0.0" ];
         port = 53;
@@ -56,7 +70,11 @@ in
           "2620:fe::fe:10"
         ];
         fallback_dns = [ "https://dns.google/dns-query" ];
-        blocked_hosts = [ "version.bind" "id.server" "hostname.bind" ];
+        blocked_hosts = [
+          "version.bind"
+          "id.server"
+          "hostname.bind"
+        ];
       };
       dhcp = {
         enabled = false;
@@ -75,15 +93,48 @@ in
         interval = "24h";
       };
       filtering.rewrites = [
-        { domain = domain; answer = hostMeta.ip; enabled = true; }
-        { domain = "*.${domain}"; answer = hostMeta.ip; enabled = true; }
+        {
+          domain = domain;
+          answer = hostMeta.ip;
+          enabled = true;
+        }
+        {
+          domain = "*.${domain}";
+          answer = hostMeta.ip;
+          enabled = true;
+        }
       ];
       filters = [
-        { enabled = true; id = 1; url = "https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt"; name = "AdGuard DNS filter"; }
-        { enabled = false; id = 2; url = "https://adguardteam.github.io/HostlistsRegistry/assets/filter_2.txt"; name = "AdAway Default Blocklist"; }
-        { enabled = true; id = 1776125343; url = "https://small.oisd.nl/"; name = "OISD Small"; }
-        { enabled = true; id = 1776125344; url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.plus.txt"; name = "HaGeZi Pro++"; }
-        { enabled = true; id = 1776125345; url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.txt"; name = "HaGeZi TIF"; }
+        {
+          enabled = true;
+          id = 1;
+          url = "https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt";
+          name = "AdGuard DNS filter";
+        }
+        {
+          enabled = false;
+          id = 2;
+          url = "https://adguardteam.github.io/HostlistsRegistry/assets/filter_2.txt";
+          name = "AdAway Default Blocklist";
+        }
+        {
+          enabled = true;
+          id = 1776125343;
+          url = "https://small.oisd.nl/";
+          name = "OISD Small";
+        }
+        {
+          enabled = true;
+          id = 1776125344;
+          url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.plus.txt";
+          name = "HaGeZi Pro++";
+        }
+        {
+          enabled = true;
+          id = 1776125345;
+          url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.txt";
+          name = "HaGeZi TIF";
+        }
       ];
       user_rules = [
         "||darnobedienceupscale.com^"
@@ -92,7 +143,10 @@ in
         "||rhussvelter.com^"
         "||matarketogen.qpon^"
       ];
-      trusted_proxies = [ "127.0.0.0/8" "::1/128" ];
+      trusted_proxies = [
+        "127.0.0.0/8"
+        "::1/128"
+      ];
     };
   };
 }

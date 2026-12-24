@@ -1,15 +1,26 @@
-{ config, lib, pkgs, hostMeta, deployment, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  hostMeta,
+  deployment,
+  ...
+}:
 
 let
-  catTvDiscovery = pkgs.writers.writePython3Bin "cat-tv-discovery" {}
-    (lib.removePrefix "#!/usr/bin/env python3\n"
-      (builtins.readFile ../../modules/cat-tv-discovery.py));
-  catTvPlaybackStatus = pkgs.writers.writePython3Bin "cat-tv-playback-status" {}
-    (lib.removePrefix "#!/usr/bin/env python3\n"
-      (builtins.readFile ../../modules/cat-tv-playback-status.py));
-  catTvKnownHosts = pkgs.writeText "cat-tv-known-hosts"
-    (lib.optionalString (hostMeta.catTv.hostKey != null)
-      "${hostMeta.catTv.host} ${hostMeta.catTv.hostKey}\n");
+  catTvDiscovery = pkgs.writers.writePython3Bin "cat-tv-discovery" { } (
+    lib.removePrefix "#!/usr/bin/env python3\n" (builtins.readFile ../../modules/cat-tv-discovery.py)
+  );
+  catTvPlaybackStatus = pkgs.writers.writePython3Bin "cat-tv-playback-status" { } (
+    lib.removePrefix "#!/usr/bin/env python3\n" (
+      builtins.readFile ../../modules/cat-tv-playback-status.py
+    )
+  );
+  catTvKnownHosts = pkgs.writeText "cat-tv-known-hosts" (
+    lib.optionalString (
+      hostMeta.catTv.hostKey != null
+    ) "${hostMeta.catTv.host} ${hostMeta.catTv.hostKey}\n"
+  );
   catTvQueueTemplate = ''
     {%- set ns = namespace(birder=[], handsome=[], paul=[], queue=[]) -%}
     {%- for id in [states('sensor.cat_tv_discovery')] + (state_attr('sensor.cat_tv_discovery', 'birder') or []) -%}
@@ -127,8 +138,8 @@ in
           "::1"
         ];
       };
-      mobile_app = {};
-      stream = {};
+      mobile_app = { };
+      stream = { };
       lovelace.dashboards."household-status" = {
         mode = "yaml";
         filename = "household-status.yaml";
@@ -138,7 +149,7 @@ in
       };
       automation = "!include automations.yaml";
       "automation household" = "!include household-automations.yaml";
-      wake_on_lan = {};
+      wake_on_lan = { };
       command_line = [
         {
           sensor = {
@@ -148,7 +159,12 @@ in
             command_timeout = 45;
             scan_interval = 3600;
             value_template = "{{ value_json.latest }}";
-            json_attributes = [ "birder" "handsome" "paul" "titles" ];
+            json_attributes = [
+              "birder"
+              "handsome"
+              "paul"
+              "titles"
+            ];
           };
         }
         {
@@ -169,47 +185,49 @@ in
           };
         }
       ];
-      template = [{
-        sensor = [
-          {
-            name = "TV playback";
-            unique_id = "cat_tv_status";
-            icon = "mdi:youtube-tv";
-            state = ''
-              {%- set tv = states('media_player.lg_webos_tv_50uk6090pua') -%}
-              {%- set source = state_attr('media_player.lg_webos_tv_50uk6090pua', 'source') -%}
-              {%- if tv == 'off' -%}
-                TV off
-              {%- elif tv in ['unavailable', 'unknown'] -%}
-                TV unavailable
-              {%- elif is_state('script.cat_tv_control', 'on') -%}
-                Starting video
-              {%- elif source == 'YouTube AdFree' -%}
-                {%- set playback = states('sensor.cat_tv_playback') -%}
-                {%- if playback in ['playing', 'paused', 'starting'] -%}
-                  {{- playback | title -}}
-                {%- elif playback in ['idle', 'stopped'] -%}
-                  YouTube open · {{ playback }}
+      template = [
+        {
+          sensor = [
+            {
+              name = "TV playback";
+              unique_id = "cat_tv_status";
+              icon = "mdi:youtube-tv";
+              state = ''
+                {%- set tv = states('media_player.lg_webos_tv_50uk6090pua') -%}
+                {%- set source = state_attr('media_player.lg_webos_tv_50uk6090pua', 'source') -%}
+                {%- if tv == 'off' -%}
+                  TV off
+                {%- elif tv in ['unavailable', 'unknown'] -%}
+                  TV unavailable
+                {%- elif is_state('script.cat_tv_control', 'on') -%}
+                  Starting video
+                {%- elif source == 'YouTube AdFree' -%}
+                  {%- set playback = states('sensor.cat_tv_playback') -%}
+                  {%- if playback in ['playing', 'paused', 'starting'] -%}
+                    {{- playback | title -}}
+                  {%- elif playback in ['idle', 'stopped'] -%}
+                    YouTube open · {{ playback }}
+                  {%- else -%}
+                    YouTube open · status unavailable
+                  {%- endif -%}
                 {%- else -%}
-                  YouTube open · status unavailable
+                  TV on · {{ source or 'source unknown' }}
                 {%- endif -%}
-              {%- else -%}
-                TV on · {{ source or 'source unknown' }}
-              {%- endif -%}
-            '';
-          }
-          {
-            name = "Cat TV last requested";
-            unique_id = "cat_tv_last_requested";
-            icon = "mdi:video-outline";
-            state = ''
-              {%- set id = states('input_text.cat_tv_current_video') -%}
-              {%- set titles = state_attr('sensor.cat_tv_discovery', 'titles') or {} -%}
-              {{- (titles.get(id, id) if id | regex_match('^[A-Za-z0-9_-]{11}$') else 'None') | truncate(200) -}}
-            '';
-          }
-        ];
-      }];
+              '';
+            }
+            {
+              name = "Cat TV last requested";
+              unique_id = "cat_tv_last_requested";
+              icon = "mdi:video-outline";
+              state = ''
+                {%- set id = states('input_text.cat_tv_current_video') -%}
+                {%- set titles = state_attr('sensor.cat_tv_discovery', 'titles') or {} -%}
+                {{- (titles.get(id, id) if id | regex_match('^[A-Za-z0-9_-]{11}$') else 'None') | truncate(200) -}}
+              '';
+            }
+          ];
+        }
+      ];
       input_text.household_notify_actions = {
         name = "Household mobile notification actions";
         icon = "mdi:cellphone-message";
@@ -232,7 +250,7 @@ in
           fields.video_id = {
             name = "YouTube video ID";
             required = true;
-            selector.text = {};
+            selector.text = { };
           };
           sequence = [
             {
@@ -261,33 +279,52 @@ in
           alias = "Cat TV Play";
           icon = "mdi:cat";
           mode = "restart";
-          sequence = [{ action = "script.cat_tv_control"; data.action_choice = "play"; }];
+          sequence = [
+            {
+              action = "script.cat_tv_control";
+              data.action_choice = "play";
+            }
+          ];
         };
         cat_tv_next = {
           alias = "Cat TV Next";
           icon = "mdi:skip-next";
           mode = "restart";
-          sequence = [{ action = "script.cat_tv_control"; data.action_choice = "next"; }];
+          sequence = [
+            {
+              action = "script.cat_tv_control";
+              data.action_choice = "next";
+            }
+          ];
         };
         cat_tv_shuffle = {
           alias = "Cat TV Shuffle";
           icon = "mdi:shuffle";
           mode = "restart";
-          sequence = [{ action = "script.cat_tv_control"; data.action_choice = "shuffle"; }];
+          sequence = [
+            {
+              action = "script.cat_tv_control";
+              data.action_choice = "shuffle";
+            }
+          ];
         };
         cat_tv_control = {
           alias = "Cat TV control";
           mode = "restart";
           sequence = [
             {
-              choose = [{
-                conditions = "{{ action_choice == 'play' }}";
-                sequence = [{
-                  action = "homeassistant.update_entity";
-                  target.entity_id = "sensor.cat_tv_discovery";
-                  continue_on_error = true;
-                }];
-              }];
+              choose = [
+                {
+                  conditions = "{{ action_choice == 'play' }}";
+                  sequence = [
+                    {
+                      action = "homeassistant.update_entity";
+                      target.entity_id = "sensor.cat_tv_discovery";
+                      continue_on_error = true;
+                    }
+                  ];
+                }
+              ];
             }
             { variables.queue = catTvQueueTemplate; }
             {
