@@ -1,3 +1,43 @@
+set dotenv-load := false
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# List the available commands.
+default:
+    @just --list
+
+# Enable this checkout's tracked Git hooks.
+install-hooks:
+    git config --local core.hooksPath .githooks
+
+# Run the local checks with public examples and no deployment credentials.
+check: test-commits check-guest check-tofu
+
+# Run the privacy and guest checks shared with CI.
+check-guest: check-privacy test-privacy check-nix
+
+# Check a committed publication candidate without pushing or deploying.
+preflight base="origin/master": (check-commits base) (check-publish base) check test-build
+
+# Evaluate the public flake and run its deployment and service tests.
+check-nix:
+    bash scripts/check-nix.sh
+
+# Build the public guest system without activating it or creating a result link.
+test-build:
+    nix build --no-update-lock-file --no-link ./nix#nixosConfigurations.core.config.system.build.toplevel
+
+# Validate all OpenTofu roots without initializing their remote state.
+check-tofu:
+    bash scripts/check-tofu.sh
+
+# Format OpenTofu configuration.
+fmt:
+    bash scripts/check-tofu.sh fmt
+
+# Check OpenTofu formatting without editing files.
+check-fmt:
+    bash scripts/check-tofu.sh check-fmt
+
 # Check staged content and tracked working files independently.
 check-privacy:
     nix shell -f scripts/privacy-tools.nix -c python3 -I scripts/check-privacy.py
@@ -6,5 +46,14 @@ check-privacy:
 check-publish base="origin/master":
     nix shell -f scripts/privacy-tools.nix -c python3 -I scripts/check-privacy.py --publish {{quote(base)}}
 
+# Check outgoing Conventional Commit subjects.
+check-commits base="origin/master":
+    scripts/check-conventional-commits.sh --range {{quote(base + "..HEAD")}}
+
+# Exercise the privacy scanner and secret bootstrap in a temporary repository.
 test-privacy:
     nix shell -f scripts/privacy-tools.nix -c python3 -I tests/privacy.py
+
+# Exercise the commit hook and history validator in a temporary repository.
+test-commits:
+    bash tests/commits.sh
