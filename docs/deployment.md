@@ -88,6 +88,43 @@ Preserve the [existing remote access path](network.md#remote-access).
 Run `tofu -chdir=terraform apply` and review the proposed changes again
 before confirming.
 
+## Before changing identity or trusted headers
+
+Jellyfin requires successful LLDAP provisioning. The provisioner checks group
+mutations against a fresh directory read. Errors confined to the AI groups
+produce a startup warning so media remains available. **Treat those warnings
+as a rollout blocker.** Provisioning adds memberships and never removes them.
+
+Build the candidate verifier with the same private inputs as the guest.
+From the repository root, run
+
+```sh
+HOMELAB_NETWORK_CONFIG="$PWD/.secrets/household-network.json" \
+  nix build --impure --no-write-lock-file --no-link --print-out-paths \
+  ./nix#nixosConfigurations.core.config.system.build.lldapProvision
+```
+
+Once the candidate closure is on the guest, run its
+`bin/lldap-provision --verify` as root on the guest before switching and
+again afterward. It authenticates with the existing LLDAP admin secret,
+checks every declared membership and rejects unexpected `ai_admins` members.
+It never sets passwords or changes the directory. The service's `--apply`
+mode also synchronizes passwords and can affect Jellyfin when restarted.
+
+Before changing persistent state, verify SQLite-consistent backups of LLDAP
+and Open WebUI, the matching LLDAP server key and Home Assistant authentication
+files. Protect them as credentials. Record the working generation and account
+roles privately. Review the candidate dry activation and wait for idle media
+sessions before a switch that can interrupt playback.
+
+Establish and verify directory access before enabling new role forwarding.
+Open WebUI can persist a lower role on sign-in, even for its last administrator.
+Use fresh Authelia sessions to check trusted groups and the effective upstream
+role against an isolated test upstream before allowing sign-ins. Confirm the
+persisted roles again afterward. If verification fails, keep sign-ins on hold
+while correcting the role source. A system rollback leaves directory changes,
+synchronized passwords and database roles in place. Recover those separately.
+
 ## Deploy lab-core
 
 Verify root SSH access with the provisioning key and confirm the
