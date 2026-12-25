@@ -184,6 +184,16 @@
                 python3 ${./modules/test-jellyfin-ldap-config.py}
               touch $out
             '';
+        service-memory =
+          pkgs.runCommand "service-memory-test"
+            {
+              nativeBuildInputs = [ pkgs.python3 ];
+            }
+            ''
+              SERVICE_MEMORY_MODULE=${./modules/service-memory.py} \
+                python3 ${./modules/test-service-memory.py}
+              touch $out
+            '';
         openai-policy-gateway =
           pkgs.runCommand "openai-policy-gateway-test"
             {
