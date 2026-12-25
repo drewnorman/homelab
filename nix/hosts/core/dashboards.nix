@@ -216,6 +216,65 @@ in
                 ];
               }
             )
+            (mkPanel 9 "timeseries" "Frigate anonymous RSS by process group"
+              {
+                h = 10;
+                w = 24;
+                x = 0;
+                y = 44;
+              }
+              ""
+              {
+                fieldConfig.defaults.unit = "bytes";
+                description = "Compare trends within each group. Shared anonymous pages can appear in multiple workers. Use the service chart for the cgroup total.";
+                targets = [
+                  {
+                    refId = "A";
+                    legendFormat = "{{group}}";
+                    expr = ''homelab_frigate_process_anonymous_bytes{job="node",host="core"}'';
+                  }
+                ];
+              }
+            )
+            (mkPanel 10 "timeseries" "Frigate process counts"
+              {
+                h = 8;
+                w = 12;
+                x = 0;
+                y = 54;
+              }
+              ""
+              {
+                fieldConfig.defaults.decimals = 0;
+                targets = [
+                  {
+                    refId = "A";
+                    legendFormat = "{{group}}";
+                    expr = ''homelab_frigate_processes{job="node",host="core"}'';
+                  }
+                ];
+              }
+            )
+            (mkPanel 11 "timeseries" "Frigate FFmpeg worker age"
+              {
+                h = 8;
+                w = 12;
+                x = 12;
+                y = 54;
+              }
+              ""
+              {
+                fieldConfig.defaults.unit = "s";
+                description = "A drop in the youngest age indicates a new worker. Compare with counts and RSS to distinguish worker turnover from growth.";
+                targets = [
+                  {
+                    refId = "A";
+                    legendFormat = "{{group}} / {{worker}}";
+                    expr = ''homelab_frigate_ffmpeg_age_seconds{job="node",host="core"}'';
+                  }
+                ];
+              }
+            )
           ] { };
         }
         {

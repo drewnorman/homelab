@@ -29,6 +29,26 @@ next sample. To check for stale data, query
 in Prometheus. Check `homelab-memory.timer` and `journalctl -u homelab-memory` if the sample
 is more than two minutes old.
 
+### Frigate process memory
+
+On **Host Health**, compare anonymous RSS with process counts over the same
+interval. A rising line with a stable worker count is worth investigating.
+Shared anonymous pages can count once per process, especially for forked
+Python workers. Use the service chart for total memory charged to Frigate.
+The collector runs as node-exporter and needs no access to process memory
+maps, command lines, camera URLs or environment variables.
+
+| Metric | Interpretation |
+| --- | --- |
+| `homelab_frigate_process_anonymous_bytes` | Sum of anonymous RSS within each process group. `main` is the supervised Python process. Detached or unrecognized workers fall back to bounded groups. |
+| `homelab_frigate_processes` | Number of observed processes per group. Groups disappear when no workers remain. |
+| `homelab_frigate_ffmpeg_age_seconds` | Youngest and oldest observed FFmpeg worker ages per parent role. A new worker resets the youngest age even if the count stays flat. |
+
+The labels `ffmpeg_capture` and `ffmpeg_output` identify the parent worker
+type. `ffmpeg_other` covers unknown or missing parents. The original FFmpeg
+line includes all three. Compare age drops with RSS drops to spot worker
+turnover. A 30-second sample can miss short-lived workers.
+
 ## Network telemetry
 
 [Network probes](../nix/hosts/core/network-monitoring.nix) and
