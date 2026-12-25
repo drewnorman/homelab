@@ -184,6 +184,16 @@
                 python3 ${./modules/test-jellyfin-ldap-config.py}
               touch $out
             '';
+        lldap-provision =
+          pkgs.runCommand "lldap-provision-test"
+            {
+              nativeBuildInputs = [ pkgs.python3 ];
+            }
+            ''
+              LLDAP_PROVISION_MODULE=${./modules/lldap-provision.py} \
+                python3 ${./modules/test-lldap-provision.py}
+              touch $out
+            '';
         service-memory =
           pkgs.runCommand "service-memory-test"
             {
