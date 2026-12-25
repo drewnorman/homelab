@@ -31,7 +31,7 @@ interactive search. The three household profiles have upgrades disabled.
 
 ## English subtitles
 
-Jellyfin Web defaults to **Large**, bold white text with a **Uniform** black
+Jellyfin Web defaults to **Normal**, bold white text with a **Uniform** black
 outline and a 55% black backdrop. **Auto** uses the custom text renderer on LG
 webOS and PS4. Reopen the app or reload the browser after an update. Preferences
 already saved on that device take precedence. To adjust them, open **Settings →

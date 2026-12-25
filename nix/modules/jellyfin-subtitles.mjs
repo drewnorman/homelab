@@ -8,7 +8,7 @@ import { Script, runInNewContext } from 'node:vm';
 
 const [, , webRoot, output] = process.argv;
 const defaults = {
-    textSize: 'large',
+    textSize: '', // Jellyfin Web uses the empty value for Normal.
     textWeight: 'bold',
     textColor: '#ffffff',
     dropShadow: 'uniform',
