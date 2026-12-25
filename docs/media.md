@@ -31,6 +31,24 @@ interactive search. The three household profiles have upgrades disabled.
 
 ## English subtitles
 
+Jellyfin Web defaults to **Larger**, bold white text with a **Uniform** black
+outline and a 55% black backdrop. **Auto** uses the custom text renderer on LG
+webOS and PS4. Reopen the app or reload the browser after an update. Preferences
+already saved on that device take precedence. To adjust them, open **Settings →
+Subtitles**. Leave burn-in on **Auto** and **Always burn in subtitles when
+transcoding** off. Native clients manage their own appearance.
+
+Jellyfin normally selects an external English SRT before embedded PGS. A saved
+track choice or **Off** can take precedence. PGS and VobSub are images, and
+ASS can specify its own styling. The player cannot restyle burned-in text.
+
+The [Jellyfin service](../nix/hosts/core/jellyfin.nix) mounts two read-only web
+assets built from the pinned package. The [build helper](../nix/modules/jellyfin-subtitles.mjs)
+checks the preferences getter, saved overrides and script URL, then versions
+the bundle URL for browser caches. If a Jellyfin update changes those hooks,
+review the new client code and test a bright and a dark scene before rollout.
+Rolling back the NixOS generation restores the previous web assets.
+
 ### What Bazarr does
 
 [Bazarr startup](../nix/hosts/core/bazarr.nix) applies the

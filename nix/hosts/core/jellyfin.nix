@@ -10,6 +10,11 @@
 let
   inherit (coreSettings) domain baseDn;
 
+  webRoot = "${pkgsJellyfin.jellyfin-web}/share/jellyfin-web";
+  subtitleWeb = pkgs.runCommand "jellyfin-web-subtitle-defaults" { } ''
+    ${pkgs.nodejs}/bin/node ${../../modules/jellyfin-subtitles.mjs} ${webRoot} "$out"
+  '';
+
   jellyfinLdapPluginVersion = "22.0.0.0";
   jellyfinLdapPluginZip = pkgs.fetchurl {
     url = "https://repo.jellyfin.org/files/plugin/ldap-authentication/ldap-authentication_${jellyfinLdapPluginVersion}.zip";
@@ -209,6 +214,11 @@ in
     after = [ "lldap-provision.service" ];
     requires = [ "lldap-provision.service" ];
     unitConfig.RequiresMountsFor = [ "/srv/media" ];
+    # Overlay only the two web assets in Jellyfin's private mount namespace.
+    serviceConfig.BindReadOnlyPaths = [
+      "${subtitleWeb}/index.html:${webRoot}/index.html"
+      "${subtitleWeb}/main.jellyfin.bundle.js:${webRoot}/main.jellyfin.bundle.js"
+    ];
     serviceConfig.ExecStartPre = [
       "+${jellyfinLdapSetup}/bin/jellyfin-ldap-setup"
       "+${jellyfinEnhancedSetup}/bin/jellyfin-enhanced-setup"
