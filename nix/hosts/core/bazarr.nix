@@ -45,6 +45,11 @@
       addic7ed_password_file=/run/secrets/bazarr-addic7ed-password
 
       [ -f "$cfg" ] || exit 0
+      # The service user can manage subtitles even when the Arr configs are private.
+      ${
+        pkgs.python3.withPackages (ps: [ ps.pyyaml ])
+      }/bin/python3 ${../../modules/bazarr-config.py} "$cfg"
+
       [ -f "$radarr_cfg" ] || exit 0
       [ -f "$sonarr_cfg" ] || exit 0
 
@@ -115,7 +120,6 @@
           "movie_default_profile": 1,
           "serie_default_enabled": True,
           "serie_default_profile": 1,
-          "upgrade_subs": False,
           "use_radarr": True,
           "use_sonarr": True,
       })

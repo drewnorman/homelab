@@ -164,6 +164,16 @@
       };
 
       checks.${system} = (deploy-rs.lib.${system}.deployChecks self.deploy) // {
+        bazarr-config =
+          pkgs.runCommand "bazarr-config-test"
+            {
+              nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ];
+            }
+            ''
+              BAZARR_CONFIG_MODULE=${./modules/bazarr-config.py} \
+                python3 ${./modules/test-bazarr-config.py}
+              touch $out
+            '';
         jellyfin-ldap-config =
           pkgs.runCommand "jellyfin-ldap-config-test"
             {
