@@ -1,4 +1,7 @@
+"""Add declared LLDAP users and memberships, or strictly verify without writes."""
+
 import argparse
+import http.client
 import json
 import os
 import subprocess
@@ -6,25 +9,25 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 
-def request(url, path, payload=None, token=None):
-    data = None
-    headers = {}
-    if payload is not None:
-        data = json.dumps(payload).encode()
-        headers["Content-Type"] = "application/json"
+class ProvisionError(Exception):
+    """Only sanitized messages belong in the journal."""
+
+
+def request(url, path, payload, token=None):
+    headers = {"Content-Type": "application/json"}
     if token is not None:
         headers["Authorization"] = f"Bearer {token}"
-
-    req = urllib.request.Request(f"{url}{path}", data=data, headers=headers)
+    req = urllib.request.Request(f"{url}{path}", data=json.dumps(payload).encode(), headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=10) as response:
-            body = response.read()
+            return json.load(response)
     except urllib.error.HTTPError as err:
-        body = err.read().decode(errors="replace")
-        raise RuntimeError(f"lldap-provision: HTTP {err.code} from {path}: {body}") from err
-    return json.loads(body.decode()) if body else {}
+        raise ProvisionError(f"HTTP {err.code} from {path}") from None
+    except (OSError, ValueError, http.client.HTTPException):
+        raise ProvisionError(f"request failed for {path}") from None
 
 
 def wait_for_lldap(url):
@@ -34,24 +37,170 @@ def wait_for_lldap(url):
             return
         except (urllib.error.URLError, TimeoutError):
             if attempt == 29:
-                raise RuntimeError("lldap-provision: LLDAP not ready after 30 s")
+                raise ProvisionError("LLDAP not ready after 30 attempts") from None
             time.sleep(1)
 
 
-def gql(url, token, query):
-    response = request(url, "/api/graphql", {"query": query}, token=token)
-    errors = response.get("errors")
-    if errors:
-        raise RuntimeError(f"lldap-provision: GraphQL error: {errors}")
-    return response.get("data", {})
+def secret(path):
+    if not path:
+        raise ProvisionError("missing password file setting")
+    try:
+        value = Path(path).read_text().rstrip("\n")
+    except OSError:
+        raise ProvisionError("cannot read configured password file") from None
+    if not value:
+        raise ProvisionError("empty password file")
+    return value
 
 
-def quote(value):
-    return json.dumps(value)
+def password_key(uid):
+    return f"LLDAP_PASS_{uid.upper().replace('-', '_')}"
 
 
-def password_env_name(username):
-    return f"LLDAP_PASS_{username.upper().replace('-', '_')}"
+def validate(desired):
+    groups = {g["name"]: g for g in desired["groups"]}
+    if "" in groups or len(groups) != len(desired["groups"]):
+        raise ProvisionError("empty or duplicate group name")
+    keys = set()
+    for user in desired["users"]:
+        uid = user["username"]
+        key = password_key(uid)
+        if not uid or key in keys:
+            raise ProvisionError("empty username or colliding password keys")
+        keys.add(key)
+        if not set(user["groups"]) <= groups.keys():
+            raise ProvisionError("undeclared group reference")
+    return groups
+
+
+def directory(gql):
+    data = gql("{ groups { id displayName } users { id groups { displayName } } }")
+    groups = {group["displayName"]: group["id"] for group in data["groups"]}
+    if any(type(group_id) is not int for group_id in groups.values()):
+        raise ProvisionError("invalid directory group ID")
+    memberships = {
+        user["id"]: {group["displayName"] for group in user["groups"]} for user in data["users"]
+    }
+    if len(groups) != len(data["groups"]) or len(memberships) != len(data["users"]):
+        raise ProvisionError("ambiguous directory response")
+    return groups, memberships
+
+
+def discrepancies(users, groups, actual, memberships):
+    if any(u["username"] not in memberships for u in users):
+        raise ProvisionError("declared account missing from directory")
+    for name, group in groups.items():
+        expected = {u["username"] for u in users if name in u["groups"]}
+        found = {uid for uid, names in memberships.items() if name in names}
+        if name not in actual:
+            yield name, "group missing"
+        elif expected - found:
+            yield name, "required membership missing"
+        if group["exactMembership"] and found - expected:
+            yield name, "unexpected membership"
+
+
+def reconcile(args, gql, token, groups, users, actual, memberships):
+    # Read every configured file before making any change, including group creation.
+    passwords = {
+        u["username"]: secret(os.environ.get(password_key(u["username"])))
+        for u in users
+        if u["hasPassword"]
+    }
+    failures = []
+    for name in sorted(groups.keys() - actual.keys()):
+        try:
+            data = gql(f"mutation {{ createGroup(name: {json.dumps(name)}) {{ id displayName }} }}")
+            created = data.get("createGroup")
+            if (
+                not isinstance(created, dict)
+                or created.get("displayName") != name
+                or type(created.get("id")) is not int
+                or created["id"] in actual.values()
+            ):
+                raise ProvisionError("invalid group creation result")
+            actual[name] = created["id"]
+        except ProvisionError as err:
+            failures.append((name, f"group creation failed ({err})"))
+
+    for user in users:
+        uid = user["username"]
+        if uid not in memberships:
+            data = gql(
+                "mutation { createUser(user: { "
+                f"id: {json.dumps(uid)}, email: {json.dumps(user['email'])}, "
+                f"displayName: {json.dumps(user['displayName'] or uid)} "
+                "}) { id } }"
+            )
+            if data.get("createUser") != {"id": uid}:
+                raise ProvisionError("account creation failed")
+
+        if uid in passwords:
+            result = subprocess.run(
+                [args.set_password, "--base-url", args.url, "--token", token, "--username", uid],
+                env={**os.environ, "LLDAP_USER_PASSWORD": passwords[uid]},
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            if result.returncode:
+                raise ProvisionError("password synchronization failed")
+
+        for name in dict.fromkeys(user["groups"]):
+            if name not in actual or name in memberships.get(uid, set()):
+                continue
+            try:
+                data = gql(
+                    "mutation { "
+                    f"addUserToGroup(userId: {json.dumps(uid)}, groupId: {actual[name]}) {{ ok }} "
+                    "}"
+                )
+                result = data.get("addUserToGroup")
+                if not isinstance(result, dict) or result.get("ok") is not True:
+                    raise ProvisionError("mutation not acknowledged")
+            except ProvisionError as err:
+                failures.append((name, f"membership update failed ({err})"))
+    return failures
+
+
+def run(args):
+    desired = json.loads(Path(args.desired).read_text())
+    groups = validate(desired)
+    users = desired["users"]
+    wait_for_lldap(args.url)
+    login = request(
+        args.url,
+        "/auth/simple/login",
+        {"username": "admin", "password": secret(args.admin_password_file)},
+    )
+    token = login.get("token")
+    if not token:
+        raise ProvisionError("authentication failed")
+
+    def gql(query):
+        response = request(args.url, "/api/graphql", {"query": query}, token=token)
+        if response.get("errors") or not isinstance(response.get("data"), dict):
+            raise ProvisionError("GraphQL request failed")
+        return response["data"]
+
+    actual, memberships = directory(gql)
+    failures = []
+    if args.apply:
+        failures = reconcile(args, gql, token, groups, users, actual, memberships)
+        actual, memberships = directory(gql)
+
+    failures.extend(discrepancies(users, groups, actual, memberships))
+    for name, issue in failures:
+        print(f"lldap-provision: {name}: {issue}", file=sys.stderr)
+    if failures:
+        if args.verify or any(groups[name]["requiredForStartup"] for name, _ in failures):
+            raise ProvisionError("membership verification failed")
+        print(
+            "lldap-provision: WARNING: noncritical group errors, verify before rollout",
+            file=sys.stderr,
+        )
+    else:
+        print("lldap-provision: directory memberships verified")
 
 
 def main():
@@ -60,108 +209,15 @@ def main():
     parser.add_argument("--desired", required=True)
     parser.add_argument("--admin-password-file", required=True)
     parser.add_argument("--set-password", required=True)
-    args = parser.parse_args()
-
-    with open(args.desired) as desired_file:
-        desired = json.load(desired_file)
-
-    wait_for_lldap(args.url)
-
-    with open(args.admin_password_file) as password_file:
-        admin_password = password_file.read().rstrip("\n")
-
-    login = request(
-        args.url,
-        "/auth/simple/login",
-        {"username": "admin", "password": admin_password},
-    )
-    token = login.get("token")
-    if not token:
-        raise RuntimeError("lldap-provision: auth failed")
-
-    groups = {
-        group["displayName"]: group["id"]
-        for group in gql(args.url, token, "{ groups { id displayName } }").get("groups", [])
-    }
-
-    for group in desired.get("groups", []):
-        name = group["name"]
-        if name not in groups:
-            print(f"lldap-provision: creating group {name}")
-            created = gql(
-                args.url,
-                token,
-                f"mutation {{ createGroup(name: {quote(name)}) {{ id displayName }} }}",
-            )["createGroup"]
-            groups[created["displayName"]] = created["id"]
-
-    existing_users = gql(args.url, token, "{ users { id groups { displayName } } }").get("users", [])
-    users = {user["id"] for user in existing_users}
-    memberships = {
-        user["id"]: {group["displayName"] for group in user.get("groups", [])}
-        for user in existing_users
-    }
-
-    for user in desired.get("users", []):
-        uid = user["username"]
-        if uid not in users:
-            email = user["email"]
-            display_name = user.get("displayName") or uid
-            print(f"lldap-provision: creating user {uid}")
-            gql(
-                args.url,
-                token,
-                "mutation { "
-                "createUser(user: { "
-                f"id: {quote(uid)}, "
-                f"email: {quote(email)}, "
-                f"displayName: {quote(display_name)} "
-                "}) { id } "
-                "}",
-            )
-            users.add(uid)
-
-        pass_file = os.environ.get(password_env_name(uid))
-        if pass_file and os.path.isfile(pass_file):
-            with open(pass_file) as password_file:
-                user_password = password_file.read().rstrip("\n")
-            print(f"lldap-provision: setting password for {uid}")
-            subprocess.run(
-                [
-                    args.set_password,
-                    "--base-url",
-                    args.url,
-                    "--token",
-                    token,
-                    "--username",
-                    uid,
-                    "--password",
-                    user_password,
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-            )
-
-        for group_name in user.get("groups", []):
-            group_id = groups.get(group_name)
-            if group_id is None:
-                print(f"lldap-provision: unknown group {group_name} for {uid}", file=sys.stderr)
-                continue
-            if group_name in memberships.get(uid, set()):
-                continue
-            try:
-                gql(
-                    args.url,
-                    token,
-                    "mutation { "
-                    f"addUserToGroup(userId: {quote(uid)}, groupId: {group_id}) {{ ok }} "
-                    "}",
-                )
-                memberships.setdefault(uid, set()).add(group_name)
-            except Exception as err:
-                print(err, file=sys.stderr)
-
-    print("lldap-provision: done")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--apply", action="store_true")
+    mode.add_argument("--verify", action="store_true")
+    try:
+        run(parser.parse_args())
+    except ProvisionError as err:
+        sys.exit(f"lldap-provision: {err}")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        sys.exit("lldap-provision: invalid configuration, directory response or local I/O failure")
 
 
 if __name__ == "__main__":

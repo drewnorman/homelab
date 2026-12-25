@@ -9,9 +9,10 @@ let
   cfg = config.services.lldap;
   prov = cfg.provision;
 
-  # Strip passwordFile before baking into the closure — it's a runtime path,
-  # not something we want embedded in a world-readable Nix store path.
-  usersForJson = map (u: removeAttrs u [ "passwordFile" ]) prov.users;
+  # Only the systemd unit needs to supply the household password paths.
+  usersForJson = map (
+    u: removeAttrs u [ "passwordFile" ] // { hasPassword = u.passwordFile != null; }
+  ) prov.users;
 
   desiredStateFile = pkgs.writeText "lldap-desired-state.json" (
     builtins.toJSON {
@@ -21,7 +22,7 @@ let
   );
 
   # Each user that has a passwordFile gets an entry in this env-var map so the
-  # script can read them at runtime without hardcoding paths in the store.
+  # script can read the files at runtime.
   # Format: LLDAP_PASS_<USERNAME_UPPERCASED>=<path>
   passwordEnv = lib.listToAttrs (
     lib.concatMap (
@@ -38,7 +39,7 @@ let
       --url http://127.0.0.1:${toString cfg.settings.http_port} \
       --desired ${desiredStateFile} \
       --admin-password-file ${lib.escapeShellArg prov.adminPasswordFile} \
-      --set-password ${pkgs.lldap}/bin/lldap_set_password
+      --set-password ${pkgs.lldap}/bin/lldap_set_password "$@"
   '';
 
 in
@@ -94,6 +95,16 @@ in
         lib.types.submodule {
           options = {
             name = lib.mkOption { type = lib.types.str; };
+            requiredForStartup = lib.mkOption {
+              type = lib.types.bool;
+              default = true;
+              description = "Fail dependent services on reconciliation errors for this group.";
+            };
+            exactMembership = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
+              description = "Report undeclared members during verification without removing them.";
+            };
             displayName = lib.mkOption {
               type = lib.types.str;
               default = "";
@@ -105,6 +116,8 @@ in
   };
 
   config = lib.mkIf (cfg.enable && prov.enable) {
+    # The same closure can verify directory state before a system switch.
+    system.build.lldapProvision = provisionScript;
     systemd.services.lldap-provision = {
       description = "Declarative LLDAP user/group provisioning";
       after = [ "lldap.service" ];
@@ -113,9 +126,7 @@ in
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = "${provisionScript}/bin/lldap-provision";
-        # Inject password file paths as env vars so the script can read them
-        # at runtime without any path appearing in the Nix store.
+        ExecStart = "${provisionScript}/bin/lldap-provision --apply";
         Environment = lib.mapAttrsToList (k: v: "${k}=${v}") passwordEnv;
       };
     };
