@@ -204,6 +204,38 @@
                 python3 ${./modules/test-service-memory.py}
               touch $out
             '';
+        open-webui-headers =
+          let
+            services = self.nixosConfigurations.core.config.services;
+            inherit (services) nginx;
+            aiHost = "ai.${deployment.domain}";
+            locations = nginx.virtualHosts.${aiHost}.locations;
+            access = services.authelia.instances.main.settings.access_control;
+          in
+          # The test backend models this admission rule before nginx selects a role.
+          assert access.default_policy == "deny";
+          assert
+            (lib.filter (rule: rule.domain == aiHost) access.rules) == [
+              {
+                domain = aiHost;
+                policy = "one_factor";
+                subject = [ "group:ai_users" ];
+              }
+            ];
+          pkgs.runCommand "open-webui-headers-test"
+            {
+              nativeBuildInputs = [
+                nginx.package
+                pkgs.python3
+              ];
+              httpConfig = nginx.appendHttpConfig;
+              authConfig = locations."/authelia".extraConfig;
+              proxyConfig = locations."/".extraConfig;
+            }
+            ''
+              python3 ${./modules/test-open-webui-headers.py}
+              touch $out
+            '';
         openai-policy-gateway =
           pkgs.runCommand "openai-policy-gateway-test"
             {
