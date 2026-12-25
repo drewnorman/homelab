@@ -8,7 +8,7 @@ import { Script, runInNewContext } from 'node:vm';
 
 const [, , webRoot, output] = process.argv;
 const defaults = {
-    textSize: 'larger',
+    textSize: 'large',
     textWeight: 'bold',
     textColor: '#ffffff',
     dropShadow: 'uniform',
