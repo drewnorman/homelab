@@ -164,6 +164,16 @@
       };
 
       checks.${system} = (deploy-rs.lib.${system}.deployChecks self.deploy) // {
+        bazarr-config =
+          pkgs.runCommand "bazarr-config-test"
+            {
+              nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ];
+            }
+            ''
+              BAZARR_CONFIG_MODULE=${./modules/bazarr-config.py} \
+                python3 ${./modules/test-bazarr-config.py}
+              touch $out
+            '';
         jellyfin-ldap-config =
           pkgs.runCommand "jellyfin-ldap-config-test"
             {
@@ -172,6 +182,58 @@
             ''
               JELLYFIN_LDAP_CONFIG_MODULE=${./modules/jellyfin-ldap-config.py} \
                 python3 ${./modules/test-jellyfin-ldap-config.py}
+              touch $out
+            '';
+        lldap-provision =
+          pkgs.runCommand "lldap-provision-test"
+            {
+              nativeBuildInputs = [ pkgs.python3 ];
+            }
+            ''
+              LLDAP_PROVISION_MODULE=${./modules/lldap-provision.py} \
+                python3 ${./modules/test-lldap-provision.py}
+              touch $out
+            '';
+        service-memory =
+          pkgs.runCommand "service-memory-test"
+            {
+              nativeBuildInputs = [ pkgs.python3 ];
+            }
+            ''
+              SERVICE_MEMORY_MODULE=${./modules/service-memory.py} \
+                python3 ${./modules/test-service-memory.py}
+              touch $out
+            '';
+        open-webui-headers =
+          let
+            services = self.nixosConfigurations.core.config.services;
+            inherit (services) nginx;
+            aiHost = "ai.${deployment.domain}";
+            locations = nginx.virtualHosts.${aiHost}.locations;
+            access = services.authelia.instances.main.settings.access_control;
+          in
+          # The test backend models this admission rule before nginx selects a role.
+          assert access.default_policy == "deny";
+          assert
+            (lib.filter (rule: rule.domain == aiHost) access.rules) == [
+              {
+                domain = aiHost;
+                policy = "one_factor";
+                subject = [ "group:ai_users" ];
+              }
+            ];
+          pkgs.runCommand "open-webui-headers-test"
+            {
+              nativeBuildInputs = [
+                nginx.package
+                pkgs.python3
+              ];
+              httpConfig = nginx.appendHttpConfig;
+              authConfig = locations."/authelia".extraConfig;
+              proxyConfig = locations."/".extraConfig;
+            }
+            ''
+              python3 ${./modules/test-open-webui-headers.py}
               touch $out
             '';
         openai-policy-gateway =

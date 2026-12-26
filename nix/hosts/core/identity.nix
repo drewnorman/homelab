@@ -20,6 +20,12 @@ in
       assertion = deployment.users.primary.username != deployment.users.secondary.username;
       message = "Use distinct usernames for the two household password slots.";
     }
+    {
+      assertion = lib.any (
+        user: lib.elem "ai_admins" user.groups && lib.elem "ai_users" user.groups
+      ) config.services.lldap.provision.users;
+      message = "Open WebUI needs at least one administrator with AI access.";
+    }
   ];
 
   users.groups.lldap-secrets = { };
@@ -99,10 +105,13 @@ in
         }
         {
           name = "ai_users";
+          requiredForStartup = false;
           displayName = "Homelab AI Users";
         }
         {
           name = "ai_admins";
+          requiredForStartup = false;
+          exactMembership = true;
           displayName = "Homelab AI Administrators";
         }
       ];

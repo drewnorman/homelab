@@ -29,6 +29,70 @@ For each grab, compare the tracker, release group, and seeders as well as the
 reported source and size. Profile rejection reasons are visible during
 interactive search. The three household profiles have upgrades disabled.
 
+## English subtitles
+
+Jellyfin Web defaults to **Normal**, bold white text with a **Uniform** black
+outline and a 55% black backdrop. **Auto** uses the custom text renderer on LG
+webOS and PS4. Reopen the app or reload the browser after an update. Preferences
+already saved on that device take precedence. To adjust them, open **Settings →
+Subtitles**. Leave burn-in on **Auto** and **Always burn in subtitles when
+transcoding** off. Native clients manage their own appearance.
+
+Jellyfin normally selects an external English SRT before embedded PGS. A saved
+track choice or **Off** can take precedence. PGS and VobSub are images, and
+ASS can specify its own styling. The player cannot restyle burned-in text.
+
+The [Jellyfin service](../nix/hosts/core/jellyfin.nix) mounts two read-only web
+assets built from the pinned package. The [build helper](../nix/modules/jellyfin-subtitles.mjs)
+checks the preferences getter, saved overrides and script URL, then versions
+the bundle URL for browser caches. If a Jellyfin update changes those hooks,
+review the new client code and test a bright and a dark scene before rollout.
+Rolling back the NixOS generation restores the previous web assets.
+
+### What Bazarr does
+
+[Bazarr startup](../nix/hosts/core/bazarr.nix) applies the
+[subtitle settings](../nix/modules/bazarr-config.py) to an existing configuration
+on every start, independently of access to Radarr and Sonarr credentials.
+Embedded text (including ASS) counts toward English coverage. PGS and VobSub
+stay in the video but no longer satisfy the search. For existing titles, scan
+the movie or series in Bazarr, then search for missing English subtitles.
+Use `Movie (Year).en.srt` next to `Movie (Year).mkv`. Confirm the language
+before renaming a bare `.srt` and never overwrite an existing track.
+
+Automatic downloads require a 70% movie or 90% episode match. Bazarr 1.6.2
+tries audio synchronization at **90% or below**, so only the 90% boundary
+overlaps for automatic episode downloads. Forced tracks and embedded extractions
+are excluded. The score measures release matching, not timing accuracy.
+ffsubsync prefers original-language audio, searches up to 60 seconds and
+rejects corrections over 30 seconds or 5% rate change. Automatic upgrades are
+off. Existing files are not automatically retimed by enabling this policy.
+
+### Diagnose a late track
+
+1. Record the selected audio, subtitle format, **Playback Info** method and
+   transcode reasons. Compare the same SRT and audio on both players, including
+   direct playback where possible. Check dialogue near the start, middle and
+   end, then after seeking or resuming. Aim for less than half a second of
+   error without growing drift.
+2. Use a player offset for constant delay. For steady drift across players,
+   try Bazarr audio sync on a backed-up SRT with framerate correction enabled.
+   A sudden jump suggests a different cut. Search for the matching release.
+   If only transcoding causes drift, compare playback with and without burn-in
+   before editing the file. SRT can remove subtitle burn-in while video or
+   audio codecs may still require transcoding.
+3. Before bulk work, save a private inventory, source and destination names,
+   checksums, original sidecars, Bazarr YAML and a consistent database backup
+   outside the library. Test a few files sequentially and watch CPU and Jellyfin
+   health. Keep the originals when the improvement is unclear. Rescan affected
+   items in Bazarr and confirm Jellyfin lists English SRT after its library scan.
+
+For rollback, restore the prior NixOS generation and the saved subtitle settings
+with Bazarr stopped. The generation alone does not revert persistent YAML.
+Reverse only the recorded renames and additions whose checksums still match,
+restore any edited sidecars from backup, then restart Bazarr and rescan.
+Preserve newer user edits and avoid replacing a live database for a file rename.
+
 ## qBittorrent
 
 [The download service](../nix/hosts/core/qbittorrent.nix) runs
