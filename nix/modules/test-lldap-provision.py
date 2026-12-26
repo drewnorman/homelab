@@ -106,13 +106,31 @@ class ProvisionTests(unittest.TestCase):
         self.invoke()
         self.assertEqual(self.mutations, [])
         self.assertEqual(self.memberships["first-user"], {"media", "extra"})
-        self.assertEqual(
-            [
-                (call.args[0][-1], call.kwargs["env"]["LLDAP_USER_PASSWORD"])
-                for call in self.password.call_args_list
-            ],
+        self.assertEqual(self.password.call_count, 2)
+        for call, (user, password) in zip(
+            self.password.call_args_list,
             [("first-user", "primary-fixture"), ("second", "secondary-fixture")],
-        )
+            strict=True,
+        ):
+            self.assertEqual(call.args, (["setter"],))
+            self.assertEqual(call.kwargs["env"], {})
+            self.assertEqual(call.kwargs["stdout"], provision.subprocess.DEVNULL)
+            self.assertEqual(call.kwargs["stderr"], provision.subprocess.DEVNULL)
+            self.assertEqual(json.loads(call.kwargs["input"]), {
+                "base_url": "http://localhost", "username": user,
+                "token": "token-fixture", "password": password,
+            })
+
+    def test_special_characters_survive_the_pipe_and_environment_is_not_inherited(self):
+        value = '  quote " and \\ and snowman ☃\nsecond line  '
+        (self.root / "primary").write_text(value + "\n")
+        self.env["LLDAP_USER_PASSWORD"] = "stale-fixture"
+        self.env["HTTPS_PROXY"] = "http://proxy.example.org"
+        self.invoke()
+        call = self.password.call_args_list[0]
+        self.assertEqual(json.loads(call.kwargs["input"])["password"], value)
+        self.assertEqual(call.kwargs["env"], {})
+        self.assertNotIn(value, self.output.getvalue())
 
     def test_adds_missing_membership_only_once(self):
         self.memberships["second"].clear()
@@ -268,7 +286,19 @@ class ProvisionTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "synchronization failed") as error:
             self.invoke()
         self.assertNotIn("fixture", str(error.exception) + self.output.getvalue())
-        self.assertNotIn("primary-fixture", self.password.call_args.args[0])
+        self.assertEqual(self.password.call_args.args[0], ["setter"])
+        self.password.assert_called_once()
+
+    def test_helper_timeout_or_launch_error_is_sanitized_without_retry(self):
+        for error in (provision.subprocess.TimeoutExpired("token-fixture", 1),
+                      OSError("primary-fixture")):
+            with self.subTest(error=type(error).__name__):
+                self.password.reset_mock()
+                self.password.side_effect = error
+                with self.assertRaisesRegex(SystemExit, "synchronization failed") as failure:
+                    self.invoke()
+                self.password.assert_called_once()
+                self.assertNotIn("fixture", str(failure.exception) + self.output.getvalue())
 
     def test_authentication_or_directory_failure_stops_before_writes(self):
         for response in ({}, {"token": "token-fixture", "errors": [{"message": "private"}]}):

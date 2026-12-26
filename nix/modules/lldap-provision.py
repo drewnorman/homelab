@@ -100,6 +100,27 @@ def discrepancies(users, groups, actual, memberships):
             yield name, "unexpected membership"
 
 
+def set_password(args, token, uid, password):
+    # subprocess.run opens a fresh stdin pipe and closes it after this one request.
+    payload = json.dumps({
+        "base_url": args.url, "username": uid, "token": token, "password": password,
+    }).encode("utf-8")
+    try:
+        result = subprocess.run(
+            [args.set_password],
+            input=payload,
+            env={},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise ProvisionError("password synchronization failed") from None
+    if result.returncode:
+        raise ProvisionError("password synchronization failed")
+
+
 def reconcile(args, gql, token, groups, users, actual, memberships):
     # Read every configured file before making any change, including group creation.
     passwords = {
@@ -136,15 +157,7 @@ def reconcile(args, gql, token, groups, users, actual, memberships):
                 raise ProvisionError("account creation failed")
 
         if uid in passwords:
-            result = subprocess.run(
-                [args.set_password, "--base-url", args.url, "--token", token, "--username", uid],
-                env={**os.environ, "LLDAP_USER_PASSWORD": passwords[uid]},
-                check=False,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            if result.returncode:
-                raise ProvisionError("password synchronization failed")
+            set_password(args, token, uid, passwords[uid])
 
         for name in dict.fromkeys(user["groups"]):
             if name not in actual or name in memberships.get(uid, set()):

@@ -194,6 +194,17 @@
                 python3 ${./modules/test-lldap-provision.py}
               touch $out
             '';
+        lldap-password =
+          let
+            helper = pkgs.callPackage ./modules/lldap-password-helper.nix { };
+          in
+          pkgs.runCommand "lldap-password-test" { } ''
+            ${pkgs.python3}/bin/python3 ${./modules/test-lldap-password.py} \
+              ${pkgs.lldap}/bin/lldap \
+              ${./modules/lldap-provision.py} \
+              ${helper}/bin/lldap_set_password
+            touch $out
+          '';
         service-memory =
           pkgs.runCommand "service-memory-test"
             {

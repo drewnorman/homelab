@@ -111,6 +111,13 @@ checks every declared membership and rejects unexpected `ai_admins` members.
 It never sets passwords or changes the directory. The service's `--apply`
 mode also synchronizes passwords and can affect Jellyfin when restarted.
 
+Each password update sends the administrator token and user password through
+an anonymous pipe to a [dedicated helper](../nix/modules/lldap-password-helper.nix).
+The helper accepts no command-line arguments and runs with an empty environment.
+When updating LLDAP, review the [stdin patch](../nix/modules/lldap-password-stdin.patch)
+and run `nix build --no-link ./nix#checks.x86_64-linux.lldap-password` to test
+password changes against a temporary loopback server with synthetic accounts.
+
 Before changing persistent state, verify SQLite-consistent backups of LLDAP
 and Open WebUI, the matching LLDAP server key and Home Assistant authentication
 files. Protect them as credentials. Record the working generation and account
