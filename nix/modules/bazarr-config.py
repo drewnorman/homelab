@@ -10,8 +10,29 @@ from pathlib import Path
 import yaml
 
 
+def load_config(path):
+    # PyYAML errors can include entire source lines, tags and scalar values.
+    try:
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as error:
+        mark = getattr(error, "problem_mark", None)
+        location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        sys.exit(f"bazarr-config: invalid configuration{location}")
+    except OSError:
+        sys.exit("bazarr-config: cannot read configuration")
+    except Exception:
+        # Scalar constructors also raise native exceptions containing the input,
+        # e.g. KeyError for a malformed explicitly tagged boolean.
+        sys.exit("bazarr-config: invalid configuration")
+    if config is None:
+        return {}
+    if not isinstance(config, dict):
+        sys.exit("bazarr-config: invalid configuration")
+    return config
+
+
 config_path = Path(sys.argv[1])
-original = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+original = load_config(config_path)
 config = deepcopy(original)
 config.setdefault("general", {}).update({
     "use_embedded_subs": True,

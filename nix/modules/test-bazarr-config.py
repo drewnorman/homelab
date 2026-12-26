@@ -21,6 +21,34 @@ class BazarrConfigTests(unittest.TestCase):
         subprocess.run([sys.executable, MODULE, self.config], check=True)
         return yaml.safe_load(self.config.read_text())
 
+    def test_invalid_config_never_logs_credentials_or_changes_files(self):
+        marker = "synthetic-sensitive-value"
+        for content, diagnostic in (
+            (f"provider:\n  password: [{marker}, }}\n".encode(), "line 2, column "),
+            (f"password: !{marker} value\n".encode(), "line 1, column "),
+            (f"password: {marker}\n".encode() + b"\xff", "invalid configuration"),
+            (f"- {marker}\n".encode(), "invalid configuration"),
+            (f"password: !!int {marker}\n".encode(), "invalid configuration"),
+            (f"password: !!bool {marker}\n".encode(), "invalid configuration"),
+        ):
+            with self.subTest(content=content):
+                self.config.write_bytes(content)
+                before = self.config.stat()
+                result = subprocess.run(
+                    [sys.executable, MODULE, self.config], capture_output=True, text=True
+                )
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertNotIn(marker, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertRegex(
+                    result.stderr, r"^bazarr-config: invalid configuration( at line \d+, column \d+)?\n$"
+                )
+                self.assertIn(diagnostic, result.stderr)
+                self.assertEqual(self.config.read_bytes(), content)
+                self.assertEqual(self.config.stat().st_ino, before.st_ino)
+                self.assertEqual(list(self.config.parent.iterdir()), [self.config])
+
     def test_restart_preserves_providers_and_other_settings(self):
         original = {
             "general": {"enabled_providers": ["gestdown"], "movie_default_profile": 1,
