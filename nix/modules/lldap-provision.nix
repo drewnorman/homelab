@@ -8,6 +8,7 @@
 let
   cfg = config.services.lldap;
   prov = cfg.provision;
+  passwordHelper = pkgs.callPackage ./lldap-password-helper.nix { };
 
   # Only the systemd unit needs to supply the household password paths.
   usersForJson = map (
@@ -39,7 +40,7 @@ let
       --url http://127.0.0.1:${toString cfg.settings.http_port} \
       --desired ${desiredStateFile} \
       --admin-password-file ${lib.escapeShellArg prov.adminPasswordFile} \
-      --set-password ${pkgs.lldap}/bin/lldap_set_password "$@"
+      --set-password ${passwordHelper}/bin/lldap_set_password "$@"
   '';
 
 in
@@ -77,8 +78,8 @@ in
               default = null;
               description = ''
                 Path to a file containing this user's plaintext password
-                (typically a sops secret). If set, the provisioner calls
-                changeUserPassword on every run so the file is always authoritative.
+                (typically a sops secret). The provisioner synchronizes
+                this password on every --apply and skips it during --verify.
                 If null, the user is created without a password (login disabled
                 until set manually in the LLDAP UI).
               '';
