@@ -1,0 +1,55 @@
+--- a/server/routes/auth.ts
++++ b/server/routes/auth.ts
+@@ -671,7 +671,7 @@
+             await axios.delete(`${baseUrl}/Devices`, {
+               params: { Id: user.jellyfinDeviceId },
+               headers: {
+-                'X-Emby-Authorization': `MediaBrowser Client="Seerr", Device="Seerr", DeviceId="seerr", Version="${
++                Authorization: `MediaBrowser Client="Seerr", Device="Seerr", DeviceId="seerr", Version="${
+                   settings.main.mediaServerType === MediaServerType.EMBY
+                     ? '1.0.0'
+                     : getAppVersion()
+--- a/server/routes/avatarproxy.ts
++++ b/server/routes/avatarproxy.ts
+@@ -26,8 +26,9 @@
+     const deviceId = admin?.jellyfinDeviceId || 'BOT_seerr';
+     const authToken = getSettings().jellyfin.apiKey;
+     _avatarImageProxy = new ImageProxy('avatar', '', {
+-      headers: {
+-        'X-Emby-Authorization': `MediaBrowser Client="Seerr", Device="Seerr", DeviceId="${deviceId}", Version="${
++      authorization: {
++        origin: new URL(getHostname()).origin,
++        value: `MediaBrowser Client="Seerr", Device="Seerr", DeviceId="${deviceId}", Version="${
+           getSettings().main.mediaServerType === MediaServerType.EMBY
+             ? '1.0.0'
+             : getAppVersion()
+--- a/server/lib/imageproxy.ts
++++ b/server/lib/imageproxy.ts
+@@ -138,15 +138,22 @@
+     options: {
+       cacheVersion?: number;
+       rateLimitOptions?: rateLimitOptions;
+-      headers?: Record<string, string>;
++      authorization?: { origin: string; value: string };
+     } = {}
+   ) {
+     this.cacheVersion = options.cacheVersion ?? 1;
+     this.key = key;
+-    this.axios = axios.create({
+-      baseURL: baseUrl,
+-      headers: options.headers,
+-    });
++    this.axios = axios.create({ baseURL: baseUrl });
++    const { authorization } = options;
++    if (authorization) {
++      // The same proxy also fetches fallback images from Gravatar.
++      this.axios.interceptors.request.use((config) => {
++        if (config.url && new URL(config.url).origin === authorization.origin) {
++          config.headers.set('Authorization', authorization.value);
++        }
++        return config;
++      });
++    }
+     this.axios.interceptors.request.use(requestInterceptorFunction);
+
+     if (options.rateLimitOptions) {

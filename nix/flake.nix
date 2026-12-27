@@ -222,6 +222,15 @@
               python3 ${./modules/test-jellyfin.py}
               touch $out
             '';
+        seerr-jellyfin-auth =
+          let
+            seerr = self.nixosConfigurations.core.config.services.seerr.package;
+          in
+          pkgs.runCommand "seerr-jellyfin-auth-test" { } ''
+            CONFIG_DIRECTORY="$PWD" ${pkgs.nodejs_22}/bin/node \
+              ${./modules/test-seerr-jellyfin-auth.mjs} ${seerr}/share/dist/index.js
+            touch $out
+          '';
         lldap-provision =
           pkgs.runCommand "lldap-provision-test"
             {
