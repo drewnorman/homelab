@@ -3,8 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    # Jellyfin LDAP auth currently hangs on newer 10.11 builds; pin to 10.11.2.
-    nixpkgs-jellyfin.url = "github:NixOS/nixpkgs/a563ddee940a08599b5401e5415479fcd5a1ce7f";
+    # Keep Server and Web together on 12.4 for LDAP role persistence and orphan-row fixes.
+    nixpkgs-jellyfin.url = "github:NixOS/nixpkgs/2786a2a72088ecf32aea5b3ec52099e6a7cff78f";
 
     deploy-rs = {
       url = "github:serokell/deploy-rs";
@@ -42,7 +42,10 @@
           })
         ];
       };
-      pkgsJellyfin = import nixpkgs-jellyfin { inherit system; };
+      jellyfinPackages = import ./hosts/core/jellyfin-packages.nix {
+        inherit pkgs;
+        pkgsJellyfin = import nixpkgs-jellyfin { inherit system; };
+      };
       privateNetworkPath = builtins.getEnv "HOMELAB_NETWORK_CONFIG";
       networkConfig = builtins.fromJSON (
         builtins.readFile (
@@ -101,7 +104,7 @@
           inherit system;
           specialArgs = {
             inherit deployment coreSettings;
-            inherit pkgsJellyfin;
+            inherit jellyfinPackages;
             hostMeta = hosts.${name};
           };
           modules = [
