@@ -46,6 +46,7 @@
         inherit pkgs;
         pkgsJellyfin = import nixpkgs-jellyfin { inherit system; };
       };
+      lldapPasswordHelper = pkgs.callPackage ./modules/lldap-password-helper.nix { };
       privateNetworkPath = builtins.getEnv "HOMELAB_NETWORK_CONFIG";
       networkConfig = builtins.fromJSON (
         builtins.readFile (
@@ -193,6 +194,26 @@
             ${jellyfinPackages.webRoot} ${jellyfinPackages.subtitleWeb}
           touch $out
         '';
+        jellyfin =
+          pkgs.runCommand "jellyfin-test"
+            {
+              nativeBuildInputs = [
+                pkgs.python3
+                pkgs.lldap
+                jellyfinPackages.server
+              ];
+              plugins = builtins.toJSON {
+                ${jellyfinPackages.ldapDir} = jellyfinPackages.ldapZip;
+                ${jellyfinPackages.enhancedDir} = jellyfinPackages.enhancedZip;
+              };
+              renderer = ./modules/jellyfin-ldap-config.py;
+              provision = ./modules/lldap-provision.py;
+              passwordHelper = "${lldapPasswordHelper}/bin/lldap_set_password";
+            }
+            ''
+              python3 ${./modules/test-jellyfin.py}
+              touch $out
+            '';
         lldap-provision =
           pkgs.runCommand "lldap-provision-test"
             {
@@ -203,17 +224,13 @@
                 python3 ${./modules/test-lldap-provision.py}
               touch $out
             '';
-        lldap-password =
-          let
-            helper = pkgs.callPackage ./modules/lldap-password-helper.nix { };
-          in
-          pkgs.runCommand "lldap-password-test" { } ''
-            ${pkgs.python3}/bin/python3 ${./modules/test-lldap-password.py} \
-              ${pkgs.lldap}/bin/lldap \
-              ${./modules/lldap-provision.py} \
-              ${helper}/bin/lldap_set_password
-            touch $out
-          '';
+        lldap-password = pkgs.runCommand "lldap-password-test" { } ''
+          ${pkgs.python3}/bin/python3 ${./modules/test-lldap-password.py} \
+            ${pkgs.lldap}/bin/lldap \
+            ${./modules/lldap-provision.py} \
+            ${lldapPasswordHelper}/bin/lldap_set_password
+          touch $out
+        '';
         service-memory =
           pkgs.runCommand "service-memory-test"
             {
