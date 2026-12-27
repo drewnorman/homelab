@@ -2,7 +2,7 @@
   config,
   lib,
   pkgs,
-  pkgsJellyfin,
+  jellyfinPackages,
   coreSettings,
   ...
 }:
@@ -10,26 +10,13 @@
 let
   inherit (coreSettings) domain baseDn;
 
-  webRoot = "${pkgsJellyfin.jellyfin-web}/share/jellyfin-web";
-  subtitleWeb = pkgs.runCommand "jellyfin-web-subtitle-defaults" { } ''
-    ${pkgs.nodejs}/bin/node ${../../modules/jellyfin-subtitles.mjs} ${webRoot} "$out"
-  '';
+  inherit (jellyfinPackages) webRoot subtitleWeb;
 
-  jellyfinLdapPluginVersion = "22.0.0.0";
-  jellyfinLdapPluginZip = pkgs.fetchurl {
-    url = "https://repo.jellyfin.org/files/plugin/ldap-authentication/ldap-authentication_${jellyfinLdapPluginVersion}.zip";
-    hash = "sha256-wjhsABvkOcmUYoCgLWJhDynjJdQJToO9MSId4/eqIK4=";
-  };
   jellyfinLdapConfig = pkgs.writers.writePython3Bin "jellyfin-ldap-config" { } (
     lib.removePrefix "#!/usr/bin/env python3\n" (
       builtins.readFile ../../modules/jellyfin-ldap-config.py
     )
   );
-  jellyfinEnhancedPluginVersion = "11.11.0.0";
-  jellyfinEnhancedPluginZip = pkgs.fetchurl {
-    url = "https://github.com/n00bcodr/Jellyfin-Enhanced/releases/download/${jellyfinEnhancedPluginVersion}/Jellyfin.Plugin.JellyfinEnhanced_10.11.0.zip";
-    hash = "sha256-YmKWsQ4VyLO9cb2RxO2Q5A7TMq8BMWYcLsCEpoMGXNM=";
-  };
 
   jellyfinLdapSetup = pkgs.writeShellApplication {
     name = "jellyfin-ldap-setup";
@@ -42,7 +29,7 @@ let
     text = ''
       set -euo pipefail
 
-      plugin_dir="/var/lib/jellyfin/plugins/LDAP Authentication_${jellyfinLdapPluginVersion}"
+      plugin_dir="/var/lib/jellyfin/plugins/${jellyfinPackages.ldapDir}"
       config_dir="/var/lib/jellyfin/plugins/configurations"
       system_config="/var/lib/jellyfin/config/system.xml"
       tmp="$(mktemp -d)"
@@ -54,7 +41,7 @@ let
         [ "$existing_plugin" = "$plugin_dir" ] && continue
         rm -rf "$existing_plugin"
       done
-      unzip -oq ${jellyfinLdapPluginZip} -d "$tmp"
+      unzip -oq ${jellyfinPackages.ldapZip} -d "$tmp"
       rm -rf "$plugin_dir"
       install -d -o jellyfin -g media -m 0700 "$plugin_dir"
       cp -R "$tmp"/. "$plugin_dir"/
@@ -100,7 +87,7 @@ let
     text = ''
       set -euo pipefail
 
-      plugin_dir="/var/lib/jellyfin/plugins/Jellyfin Enhanced_${jellyfinEnhancedPluginVersion}"
+      plugin_dir="/var/lib/jellyfin/plugins/${jellyfinPackages.enhancedDir}"
       config_dir="/var/lib/jellyfin/plugins/configurations"
       config_file="$config_dir/Jellyfin.Plugin.JellyfinEnhanced.xml"
       jellyseerr_settings="/var/lib/private/jellyseerr/config/settings.json"
@@ -114,7 +101,7 @@ let
         rm -rf "$existing_plugin"
       done
 
-      unzip -oq ${jellyfinEnhancedPluginZip} -d "$tmp"
+      unzip -oq ${jellyfinPackages.enhancedZip} -d "$tmp"
       rm -rf "$plugin_dir"
       install -d -o jellyfin -g media -m 0700 "$plugin_dir"
       cp -R "$tmp"/. "$plugin_dir"/
@@ -145,6 +132,8 @@ let
       from pathlib import Path
 
       values = {
+          # Leave subtitle appearance and positioning to Jellyfin Web.
+          "DisableCustomSubtitleStyles": "true",
           "JellyseerrEnabled": "true",
           "JellyseerrShowSearchResults": "true",
           "JellyseerrShowReportButton": "false",
@@ -206,7 +195,7 @@ in
 {
   services.jellyfin = {
     enable = true;
-    package = pkgsJellyfin.jellyfin;
+    package = jellyfinPackages.server;
     openFirewall = false;
     group = "media";
   };

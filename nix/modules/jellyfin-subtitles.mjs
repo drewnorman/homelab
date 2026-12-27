@@ -17,19 +17,21 @@ const defaults = {
 
 const bundle = 'main.jellyfin.bundle.js';
 const source = readFileSync(join(webRoot, bundle), 'utf8');
-const getter = 'function(e){return e=e||"localplayersubtitleappearance3",Object.assign(y,JSON.parse(this.get(e,!1)||"{}"))}';
+const upstream = 'j={verticalPosition:-3,aspectMode:"contain"}';
+assert.equal(source.split(`var ${upstream},`).length, 2, 'Review Jellyfin Web subtitle defaults');
+const getter = 'function(e){return e=e||"localplayersubtitleappearance3",Object.assign(j,JSON.parse(this.get(e,!1)||"{}"))}';
 assert.equal(source.split(getter).length, 2, 'Review Jellyfin Web subtitle preferences');
 
 // Preserve Auto rendering and positioning. Merge into a fresh object so a
 // saved override never changes the defaults for the next user on this device.
-const replacement = getter.replace('Object.assign(y,', () =>
-    `Object.assign({},y,${JSON.stringify(defaults)},`);
+const replacement = getter.replace('Object.assign(j,', () =>
+    `Object.assign({},j,${JSON.stringify(defaults)},`);
 const patched = source.replace(getter, () => replacement);
 new Script(patched, { filename: bundle });
 
-const getAppearance = runInNewContext(`(${replacement})`, { y: { verticalPosition: -3 } });
+const getAppearance = runInNewContext(`var ${upstream}; (${replacement})`);
 const read = saved => ({ ...getAppearance.call({ get: () => saved }) });
-const expected = { verticalPosition: -3, ...defaults };
+const expected = { verticalPosition: -3, aspectMode: 'contain', ...defaults };
 assert.deepEqual(read(null), expected);
 const overrides = { textSize: 'small', textBackground: 'transparent', subtitleStyling: 'Native' };
 assert.deepEqual(read(JSON.stringify(overrides)), { ...expected, ...overrides });

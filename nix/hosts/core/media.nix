@@ -21,6 +21,11 @@
 
   services.seerr = {
     enable = true;
+    # Jellyfin 12 disables legacy authorization. Retire this patch once Seerr
+    # uses the current header for logout and scopes avatar credentials to Jellyfin.
+    package = pkgs.seerr.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ../../modules/seerr-jellyfin-auth.patch ];
+    });
     openFirewall = false;
   };
 

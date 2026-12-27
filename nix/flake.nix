@@ -3,8 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    # Jellyfin LDAP auth currently hangs on newer 10.11 builds; pin to 10.11.2.
-    nixpkgs-jellyfin.url = "github:NixOS/nixpkgs/a563ddee940a08599b5401e5415479fcd5a1ce7f";
+    # Keep Server and Web together on 12.4 for LDAP role persistence and orphan-row fixes.
+    nixpkgs-jellyfin.url = "github:NixOS/nixpkgs/2786a2a72088ecf32aea5b3ec52099e6a7cff78f";
 
     deploy-rs = {
       url = "github:serokell/deploy-rs";
@@ -42,7 +42,11 @@
           })
         ];
       };
-      pkgsJellyfin = import nixpkgs-jellyfin { inherit system; };
+      jellyfinPackages = import ./hosts/core/jellyfin-packages.nix {
+        inherit pkgs;
+        pkgsJellyfin = import nixpkgs-jellyfin { inherit system; };
+      };
+      lldapPasswordHelper = pkgs.callPackage ./modules/lldap-password-helper.nix { };
       privateNetworkPath = builtins.getEnv "HOMELAB_NETWORK_CONFIG";
       networkConfig = builtins.fromJSON (
         builtins.readFile (
@@ -101,7 +105,7 @@
           inherit system;
           specialArgs = {
             inherit deployment coreSettings;
-            inherit pkgsJellyfin;
+            inherit jellyfinPackages;
             hostMeta = hosts.${name};
           };
           modules = [
@@ -184,6 +188,49 @@
                 python3 ${./modules/test-jellyfin-ldap-config.py}
               touch $out
             '';
+        jellyfin-subtitles = pkgs.runCommand "jellyfin-subtitles-test" { } ''
+          ${pkgs.nodejs}/bin/node ${./modules/test-jellyfin-subtitles.mjs} \
+            ${./modules/jellyfin-subtitles.mjs} \
+            ${jellyfinPackages.webRoot} ${jellyfinPackages.subtitleWeb}
+          touch $out
+        '';
+        jellyfin =
+          let
+            nginx = self.nixosConfigurations.core.config.services.nginx;
+            host = nginx.virtualHosts."jellyfin.${deployment.domain}";
+          in
+          assert builtins.elem "watch.${deployment.domain}" host.serverAliases;
+          assert host.locations."/".proxyWebsockets;
+          pkgs.runCommand "jellyfin-test"
+            {
+              nativeBuildInputs = [
+                pkgs.python3
+                pkgs.lldap
+                jellyfinPackages.server
+                nginx.package
+              ];
+              proxyConfig = host.locations."/".extraConfig;
+              plugins = builtins.toJSON {
+                ${jellyfinPackages.ldapDir} = jellyfinPackages.ldapZip;
+                ${jellyfinPackages.enhancedDir} = jellyfinPackages.enhancedZip;
+              };
+              renderer = ./modules/jellyfin-ldap-config.py;
+              provision = ./modules/lldap-provision.py;
+              passwordHelper = "${lldapPasswordHelper}/bin/lldap_set_password";
+            }
+            ''
+              python3 ${./modules/test-jellyfin.py}
+              touch $out
+            '';
+        seerr-jellyfin-auth =
+          let
+            seerr = self.nixosConfigurations.core.config.services.seerr.package;
+          in
+          pkgs.runCommand "seerr-jellyfin-auth-test" { } ''
+            CONFIG_DIRECTORY="$PWD" ${pkgs.nodejs_22}/bin/node \
+              ${./modules/test-seerr-jellyfin-auth.mjs} ${seerr}/share/dist/index.js
+            touch $out
+          '';
         lldap-provision =
           pkgs.runCommand "lldap-provision-test"
             {
@@ -194,17 +241,13 @@
                 python3 ${./modules/test-lldap-provision.py}
               touch $out
             '';
-        lldap-password =
-          let
-            helper = pkgs.callPackage ./modules/lldap-password-helper.nix { };
-          in
-          pkgs.runCommand "lldap-password-test" { } ''
-            ${pkgs.python3}/bin/python3 ${./modules/test-lldap-password.py} \
-              ${pkgs.lldap}/bin/lldap \
-              ${./modules/lldap-provision.py} \
-              ${helper}/bin/lldap_set_password
-            touch $out
-          '';
+        lldap-password = pkgs.runCommand "lldap-password-test" { } ''
+          ${pkgs.python3}/bin/python3 ${./modules/test-lldap-password.py} \
+            ${pkgs.lldap}/bin/lldap \
+            ${./modules/lldap-provision.py} \
+            ${lldapPasswordHelper}/bin/lldap_set_password
+          touch $out
+        '';
         service-memory =
           pkgs.runCommand "service-memory-test"
             {

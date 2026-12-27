@@ -115,28 +115,6 @@ let
         };
       };
 
-  mkJellyfinVhost =
-    {
-      backend,
-      aliases ? [ ],
-    }:
-    let
-      base = mkVhost { inherit backend aliases; };
-    in
-    base
-    // {
-      locations = base.locations // {
-        "/" = base.locations."/" // {
-          extraConfig = ''
-            proxy_set_header Accept-Encoding "";
-            sub_filter_once on;
-            sub_filter_types text/html;
-            sub_filter '</head>' '<script src="/JellyfinEnhanced/script"></script></head>';
-          '';
-        };
-      };
-    };
-
   mkHomeAssistantVhost =
     { backend }:
     let
@@ -292,7 +270,7 @@ in
         backend = local.frigate;
         sso = true;
       };
-      "jellyfin.${domain}" = mkJellyfinVhost {
+      "jellyfin.${domain}" = mkVhost {
         backend = local.jellyfin;
         aliases = [ "watch.${domain}" ];
       };
