@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Source before any Git operation, including git init. A hook can export the
 # caller's working tree, object database, index and configuration to children.
 for name in "${!GIT_@}"; do unset "$name"; done

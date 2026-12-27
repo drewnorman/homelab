@@ -165,7 +165,7 @@ in
         default_policy = "deny";
         rules = [
           {
-            domain = domain;
+            inherit domain;
             policy = "one_factor";
             subject = [
               "group:homelab_admins"
@@ -216,7 +216,7 @@ in
       session.cookies = [
         {
           name = "authelia_session";
-          domain = domain;
+          inherit domain;
           authelia_url = "https://auth.${domain}";
           default_redirection_url = "https://${domain}";
           expiration = "12h";

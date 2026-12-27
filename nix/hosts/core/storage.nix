@@ -66,9 +66,7 @@ in
 
   fileSystems = lib.optionalAttrs externalStorage.enable {
     ${externalStorage.mountPoint} = {
-      device = externalStorage.device;
-      fsType = externalStorage.fsType;
-      options = externalStorage.options;
+      inherit (externalStorage) device fsType options;
     };
     ${externalStorage.media.mountPoint} = {
       device = externalStorage.media.source;

@@ -14,13 +14,15 @@ operation against the lab.
 Use a full Git checkout on x86_64 Linux with Bash, Just, Nix (flakes and
 nix-command enabled), jq, flock and OpenTofu. Run `just install-hooks` once per
 checkout. Recipes do not load `.env`. Stage new files so the Git-based flake,
-formatter and privacy scanner include them.
+formatter, linters and privacy scanner include them.
 
 | Command | What it checks or changes |
 | --- | --- |
-| `just check` | Privacy, regression tests, formatting, flake checks and all three OpenTofu roots |
+| `just check` | Privacy, regression tests, formatting, linting, flake checks and all three OpenTofu roots |
 | `just fmt` / `just check-fmt` | Format or check tracked Nix and OpenTofu sources, leaving private variable files alone |
-| `just check-guest` | Run the privacy, operator, Nix formatting and flake checks shared with CI |
+| `just lint-nix` | Run Statix and deadnix on tracked Nix files, including tools under `scripts/` |
+| `just lint` | Run `lint-nix`, `lint-shell` (ShellCheck) and `lint-python` (Ruff) without editing files |
+| `just check-guest` | Run the privacy, operator, Nix formatting, lint and flake checks shared with CI |
 | `just check-nix` | Evaluate the flake and explicitly build every declared guest check |
 | `just check-tofu` | Initialize locked providers in temporary data directories with backends disabled, then validate each root |
 | `just test-build` | Build the public guest system without activating it or leaving a result link |
@@ -32,7 +34,7 @@ validation caches providers under `$XDG_CACHE_HOME/homelab/providers`
 (default `~/.cache/homelab/providers`). Backend data stays temporary.
 
 [CI](../.github/workflows/ci.yml) checks author and committer noreply addresses,
-commit subjects, the checked-out files, regression tests, formatting, the
+commit subjects, the checked-out files, regression tests, formatting, linting, the
 guest build and OpenTofu. Each push to `master` gets its own run. Manual
 runs check commits relative to `origin/master` on feature branches. On
 `master` they check the latest update since the first parent, including

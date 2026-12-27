@@ -9,7 +9,7 @@
 
 let
   settings = hostMeta.networkMonitoring;
-  gateway = hostMeta.gateway;
+  inherit (hostMeta) gateway;
   localName = "${domain}.";
   publicName = "example.com.";
   selectors = {
@@ -340,7 +340,7 @@ in
       )
     )
     (dashboard "network-gateway" "OPNsense Gateway"
-      ([
+      [
         overviewLink
         (lokiLink "filterlog" "Firewall logs")
         (lokiLink "dnsmasq-dhcp" "DHCP logs")
@@ -353,7 +353,7 @@ in
             else
               "https://docs.opnsense.org/manual/systemhealth.html";
         }
-      ])
+      ]
       (
         [
           (status 1 "Gateway TCP/53" 0 8 (probeStatus "gateway") "Reachable" "Probe failed")

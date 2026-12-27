@@ -94,7 +94,7 @@ in
       };
       filtering.rewrites = [
         {
-          domain = domain;
+          inherit domain;
           answer = hostMeta.ip;
           enabled = true;
         }
