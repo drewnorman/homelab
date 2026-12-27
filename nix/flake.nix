@@ -195,13 +195,21 @@
           touch $out
         '';
         jellyfin =
+          let
+            nginx = self.nixosConfigurations.core.config.services.nginx;
+            host = nginx.virtualHosts."jellyfin.${deployment.domain}";
+          in
+          assert builtins.elem "watch.${deployment.domain}" host.serverAliases;
+          assert host.locations."/".proxyWebsockets;
           pkgs.runCommand "jellyfin-test"
             {
               nativeBuildInputs = [
                 pkgs.python3
                 pkgs.lldap
                 jellyfinPackages.server
+                nginx.package
               ];
+              proxyConfig = host.locations."/".extraConfig;
               plugins = builtins.toJSON {
                 ${jellyfinPackages.ldapDir} = jellyfinPackages.ldapZip;
                 ${jellyfinPackages.enhancedDir} = jellyfinPackages.enhancedZip;

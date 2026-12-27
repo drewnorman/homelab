@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import secrets
 import socket
 import sqlite3
@@ -120,6 +121,41 @@ def check_session(session, user_id, admin):
     request("/Plugins", session, expected=200 if admin else 403)
 
 
+def check_enhanced_injection():
+    # Enhanced injects its own versioned script. A second proxy injection
+    # executes the plugin twice and replaces its global state.
+    index = request("/web/index.html")
+    scripts = re.findall(rb"<script\b[^>]*JellyfinEnhanced/script[^>]*>", index)
+    assert len(scripts) == 1, scripts
+    assert b"JellyfinEnhanced/script?v=" in scripts[0] and b" defer" in scripts[0]
+    listen = "127.0.0.1:18096"
+    Path("nginx.conf").write_text(f"""
+daemon off;
+master_process off;
+pid nginx.pid;
+error_log stderr;
+events {{}}
+http {{
+    access_log off;
+    client_body_temp_path client;
+    proxy_temp_path proxy;
+    fastcgi_temp_path fastcgi;
+    scgi_temp_path scgi;
+    uwsgi_temp_path uwsgi;
+    server {{
+        listen {listen};
+        location / {{
+            proxy_pass {JELLYFIN};
+            {os.environ["proxyConfig"]}
+        }}
+    }}
+}}
+""")
+    proxy = f"http://{listen}"
+    with service(["nginx", "-p", str(Path.cwd()), "-c", "nginx.conf", "-e", "stderr"], proxy):
+        assert request("/web/index.html", base=proxy) == index
+
+
 def check_database(ids, second_admin):
     links = ET.parse("plugins/configurations/LDAP-Auth.xml").findall("LdapUsers/LdapUser")
     assert len(links) == len(ids)
@@ -164,7 +200,7 @@ def exercise(passwords):
         login("excluded", expected=401)
         check_session(first, ids["first"], True)
         check_session(second, ids["second"], True)
-        assert b"JellyfinEnhanced/script" in request("/web/index.html")
+        check_enhanced_injection()
         check_database(ids, True)
 
     for enabled in (False, True):
