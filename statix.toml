@@ -1,0 +1,2 @@
+# Keep related NixOS options next to the service they configure.
+disabled = ["repeated_keys"]

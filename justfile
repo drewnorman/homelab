@@ -1,7 +1,8 @@
 set dotenv-load := false
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-nixfmt := "git ls-files -z -- '*.nix' | nix shell -f scripts/pkgs.nix nixfmt -c xargs -0 -r nixfmt"
+nix_files := "git ls-files -z -- '*.nix'"
+nixfmt := nix_files + " | nix shell -f scripts/pkgs.nix nixfmt -c xargs -0 -r nixfmt"
 python_env := "nix shell -f scripts/pkgs.nix python3 -c"
 
 # List the available commands.
@@ -16,7 +17,7 @@ install-hooks:
 check: test-commits check-guest check-tofu
 
 # Run the privacy and guest checks shared with CI.
-check-guest: check-privacy test-privacy test-operations check-nix-fmt check-nix
+check-guest: check-privacy test-privacy test-operations check-nix-fmt lint check-nix
 
 # Check a committed publication candidate without pushing or deploying.
 preflight base="origin/master": (check-commits base) (check-publish base) check test-build
@@ -45,6 +46,22 @@ check-fmt: check-nix-fmt
 # Check Nix formatting with the formatter from the guest lockfile.
 check-nix-fmt:
     {{nixfmt}} --check
+
+# Lint tracked sources with tools pinned by the guest lockfile.
+lint: lint-nix lint-shell lint-python
+
+# Check Nix expressions and unused bindings.
+lint-nix:
+    {{nix_files}} | nix shell -f scripts/pkgs.nix statix -c xargs -0 -r -n1 statix check --
+    {{nix_files}} | nix shell -f scripts/pkgs.nix deadnix -c xargs -0 -r deadnix --fail --
+
+# Check shell scripts and Git hooks.
+lint-shell:
+    git ls-files -z -- '*.sh' '.githooks/*' | nix shell -f scripts/pkgs.nix shellcheck -c xargs -0 -r shellcheck --
+
+# Check Python scripts and tests.
+lint-python:
+    git ls-files -z -- '*.py' | nix shell -f scripts/pkgs.nix ruff -c xargs -0 -r ruff check --isolated --no-cache --
 
 # Check staged content and tracked working files independently.
 check-privacy:

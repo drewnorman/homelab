@@ -18,7 +18,7 @@ let
   desiredStateFile = pkgs.writeText "lldap-desired-state.json" (
     builtins.toJSON {
       users = usersForJson;
-      groups = prov.groups;
+      inherit (prov) groups;
     }
   );
 
