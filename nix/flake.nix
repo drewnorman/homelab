@@ -187,6 +187,12 @@
                 python3 ${./modules/test-jellyfin-ldap-config.py}
               touch $out
             '';
+        jellyfin-subtitles = pkgs.runCommand "jellyfin-subtitles-test" { } ''
+          ${pkgs.nodejs}/bin/node ${./modules/test-jellyfin-subtitles.mjs} \
+            ${./modules/jellyfin-subtitles.mjs} \
+            ${jellyfinPackages.webRoot} ${jellyfinPackages.subtitleWeb}
+          touch $out
+        '';
         lldap-provision =
           pkgs.runCommand "lldap-provision-test"
             {
